@@ -21,6 +21,7 @@ type MockNatsConnection interface {
 	ExpectPublish(subj string, handler PublishHandler)
 	AssertNoLingering(t assert.TestingT)
 	RequireNoLingering(t require.TestingT)
+	AssertClosed()
 }
 
 type MockNatsSubscription interface {

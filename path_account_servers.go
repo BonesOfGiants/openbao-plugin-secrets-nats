@@ -509,7 +509,9 @@ func (b *backend) pathAccountServerDelete(ctx context.Context, req *logical.Requ
 	}
 	defer txRollback()
 
-	err = req.Storage.Delete(ctx, AccountServerIdField(d).configPath())
+	id := AccountServerIdField(d)
+
+	err = req.Storage.Delete(ctx, id.configPath())
 	if err != nil {
 		return nil, err
 	}
@@ -517,6 +519,8 @@ func (b *backend) pathAccountServerDelete(ctx context.Context, req *logical.Requ
 	if err := logical.EndTxStorage(ctx, req); err != nil {
 		return nil, err
 	}
+
+	b.closeAccountServer(id.op)
 
 	return nil, nil
 }

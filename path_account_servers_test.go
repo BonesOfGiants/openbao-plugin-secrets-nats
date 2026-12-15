@@ -661,3 +661,61 @@ func TestBackend_Operator_AccountServer_Reconnect(t *testing.T) {
 		assert.Equal(t, [][]string{{"nats://broken:4222"}, {"nats://working:4222"}}, connectedTo)
 	})
 }
+
+func TestBackend_Operator_AccountServer_Close(t *testing.T) {
+	setup := func(_t *testing.T) (testContext, abstractnats.MockNatsConnection, accountServerId) {
+		n := abstractnats.NewMock(_t)
+		t := testBackendWithNats(_t, n)
+
+		id := AccountServerId("op1")
+		SetupTestOperator(t, id.operatorId(), nil)
+
+		resp, err := WriteConfig(t, id, map[string]any{
+			"servers":         []string{"nats://localhost:4222"},
+			"sync_now":        false,
+			"disable_lookups": true,
+		})
+		RequireNoRespError(t, resp, err)
+
+		b := t.Backend.(*backend)
+		require.NotNil(t, b.accServerCache[id.op], "connection should be cached")
+
+		return t, n, id
+	}
+
+	assertClosed := func(t testContext, n abstractnats.MockNatsConnection, id accountServerId) {
+		n.AssertClosed()
+		b := t.Backend.(*backend)
+		assert.Nil(t, b.accServerCache[id.op], "connection should no longer be cached")
+	}
+
+	t.Run("suspending closes the connection", func(_t *testing.T) {
+		t, n, id := setup(_t)
+
+		resp, err := WriteConfig(t, id, map[string]any{
+			"suspend":  true,
+			"sync_now": false,
+		})
+		RequireNoRespError(t, resp, err)
+
+		assertClosed(t, n, id)
+	})
+
+	t.Run("deleting the account server closes the connection", func(_t *testing.T) {
+		t, n, id := setup(_t)
+
+		resp, err := DeleteConfig(t, id, nil)
+		RequireNoRespError(t, resp, err)
+
+		assertClosed(t, n, id)
+	})
+
+	t.Run("deleting the operator closes the connection", func(_t *testing.T) {
+		t, n, id := setup(_t)
+
+		resp, err := DeleteConfig(t, id.operatorId(), nil)
+		RequireNoRespError(t, resp, err)
+
+		assertClosed(t, n, id)
+	})
+}

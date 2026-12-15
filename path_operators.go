@@ -600,6 +600,9 @@ func (b *backend) pathOperatorDelete(ctx context.Context, req *logical.Request, 
 		return nil, err
 	}
 
-	// we're not syncing anything because we're deleting the operator
+	// we're not syncing anything because we're deleting the operator,
+	// but its account server connection must not outlive it
+	b.closeAccountServer(id.op)
+
 	return nil, nil
 }

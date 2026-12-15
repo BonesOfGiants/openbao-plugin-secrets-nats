@@ -321,6 +321,14 @@ func (b *backend) popAccountServer(name string) *accountserver.AccountServer {
 	return srv
 }
 
+// closeAccountServer removes the cached account server for the operator and closes its connection.
+func (b *backend) closeAccountServer(op string) {
+	srv := b.popAccountServer(op)
+	if srv != nil {
+		srv.CloseConnection()
+	}
+}
+
 func (b *backend) clearAccountServers() map[string]*accountserver.AccountServer {
 	b.accServerLock.Lock()
 	defer b.accServerLock.Unlock()
@@ -586,10 +594,9 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 	if err != nil {
 		return nil, err
 	}
-	if accountServer == nil {
-		return nil, nil
-	}
-	if accountServer.Suspended() {
+	if accountServer == nil || accountServer.Suspended() {
+		// make sure a connection from before the config was deleted or suspended is closed
+		b.closeAccountServer(id.op)
 		return nil, nil
 	}
 
@@ -704,10 +711,7 @@ func (b *backend) suspendAccountServer(ctx context.Context, s logical.Storage, i
 		}
 	}
 
-	srv := b.popAccountServer(id.op)
-	if srv != nil {
-		srv.CloseConnection()
-	}
+	b.closeAccountServer(id.op)
 
 	return nil
 }

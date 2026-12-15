@@ -629,3 +629,35 @@ func TestBackend_Operator_AccountServer_Status(t *testing.T) {
 		})
 	})
 }
+
+func TestBackend_Operator_AccountServer_Reconnect(t *testing.T) {
+	t.Run("changing servers reconnects", func(_t *testing.T) {
+		n := abstractnats.NewMock(_t)
+		t := testBackendWithNats(_t, n)
+		b := t.Backend.(*backend)
+
+		var connectedTo [][]string
+		b.NatsConnectionFunc = func(servers []string, o ...nats.Option) (abstractnats.NatsConnection, error) {
+			connectedTo = append(connectedTo, servers)
+			return n.ValidateConnection(servers, o...)
+		}
+
+		id := AccountServerId("op1")
+		SetupTestOperator(t, id.operatorId(), nil)
+
+		resp, err := WriteConfig(t, id, map[string]any{
+			"servers":         []string{"nats://broken:4222"},
+			"sync_now":        false,
+			"disable_lookups": true,
+		})
+		RequireNoRespError(t, resp, err)
+
+		resp, err = WriteConfig(t, id, map[string]any{
+			"servers":  []string{"nats://working:4222"},
+			"sync_now": false,
+		})
+		RequireNoRespError(t, resp, err)
+
+		assert.Equal(t, [][]string{{"nats://broken:4222"}, {"nats://working:4222"}}, connectedTo)
+	})
+}

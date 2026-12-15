@@ -320,7 +320,9 @@ func (b *backend) pathAccountServerCreateUpdate(ctx context.Context, req *logica
 	}
 
 	if serversRaw, ok := d.GetOk("servers"); ok {
-		sync.Servers = serversRaw.([]string)
+		servers := serversRaw.([]string)
+		syncDirty = syncDirty || !slices.Equal(sync.Servers, servers)
+		sync.Servers = servers
 	}
 
 	if len(sync.Servers) == 0 {
@@ -403,9 +405,6 @@ func (b *backend) pathAccountServerCreateUpdate(ctx context.Context, req *logica
 		return nil, err
 	}
 
-	// todo investigate sync having issues when servers are changed
-	// especially changing from a broken to a working server url
-	// it feels like the sync is getting stuck
 	if syncNow && syncDirty && !sync.Suspended() {
 		// attempt an immediate sync
 		syncErrs, err := b.syncOperatorAccounts(ctx, req.Storage, operator.operatorId)

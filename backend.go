@@ -147,8 +147,13 @@ func Backend() *backend {
 			LocalStorage: []string{
 				framework.WALPrefix,
 			},
+			// every path holding nkey seeds
 			SealWrapStorage: []string{
-				"operator-keys/",
+				operatorKeysPathPrefix,
+				operatorSigningKeysPathPrefix,
+				accountKeysPathPrefix,
+				accountSigningKeysPathPrefix,
+				userKeysPathPrefix,
 			},
 		},
 		Paths: framework.PathAppend(

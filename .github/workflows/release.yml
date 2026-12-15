@@ -172,6 +172,11 @@ jobs:
             BIN=${{ env.OUTPUT_DIR }}
             PLUGIN_NAME=${{ env.PLUGIN_NAME }}
 
+      # OpenBao's OCI plugin download matches linux/arm64/v8 exactly; buildx
+      # publishes plain linux/arm64. See scripts/add-arm64-variant.sh.
+      - name: Add arm64 v8 platform variant
+        run: ./scripts/add-arm64-variant.sh "${{ env.IMAGE_NAME }}:${{ needs.version.outputs.tag }}"
+
   update-wiki:
     name: Update Wiki
     runs-on: ubuntu-latest

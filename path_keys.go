@@ -914,6 +914,13 @@ func (b *backend) pathAccountSigningNkeyDelete(ctx context.Context, req *logical
 		return nil, err
 	}
 
+	// the servers keep trusting the deleted key until they receive the new jwt
+	err = b.syncAccountUpdate(ctx, id.accountId())
+	if err != nil {
+		b.Logger().Warn("failed to sync account", "operator", id.op, "account", id.acc, "error", err)
+		resp.AddWarning(fmt.Sprintf("unable to sync jwt for account %q: %s", id.acc, err))
+	}
+
 	return resp, nil
 }
 

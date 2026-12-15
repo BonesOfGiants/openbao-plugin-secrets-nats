@@ -257,16 +257,48 @@ func (b *backend) refreshNkeyCache(ctx context.Context, s logical.Storage, id op
 	return nil
 }
 
+func (b *backend) evictAccountFromCache(id operatorId, key string) {
+	b.accCacheLock.Lock()
+	defer b.accCacheLock.Unlock()
+
+	delete(b.accNkeyToNameCache[id.op], key)
+}
+
 func (b *backend) accountJwtLookupFunc(id operatorId) accountserver.JwtLookupFunc {
 	return func(key string) (string, error) {
-		acc, ok := b.accountNameFromNkey(context.TODO(), b.s, id, key)
+		ctx := context.Background()
+
+		acc, ok := b.accountNameFromNkey(ctx, b.s, id, key)
 		if !ok {
 			return "", nil
 		}
 
-		jwt, err := b.Jwt(context.TODO(), b.s, id.accountId(acc))
+		// the cache is never invalidated on delete or rotation, so make sure
+		// the key still belongs to the account before answering
+		accId := id.accountId(acc)
+		nkey, err := b.Nkey(ctx, b.s, accId)
 		if err != nil {
 			return "", err
+		}
+		if nkey == nil {
+			b.evictAccountFromCache(id, key)
+			return "", nil
+		}
+		publicKey, err := nkey.publicKey()
+		if err != nil {
+			return "", err
+		}
+		if publicKey != key {
+			b.evictAccountFromCache(id, key)
+			return "", nil
+		}
+
+		jwt, err := b.Jwt(ctx, b.s, accId)
+		if err != nil {
+			return "", err
+		}
+		if jwt == nil {
+			return "", nil
 		}
 
 		return jwt.Token, nil

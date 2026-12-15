@@ -7,6 +7,7 @@ import (
 
 	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/abstractnats"
 	"github.com/nats-io/jwt/v2"
+	"github.com/nats-io/nkeys"
 	"github.com/openbao/openbao/sdk/v2/logical"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -464,4 +465,45 @@ func TestBackend_AccountImport_Sync(t *testing.T) {
 
 		assert.Len(t, claims.Imports, 0)
 	})
+}
+
+func TestBackend_AccountImport_UpdateFlags(t *testing.T) {
+	for _, field := range []string{"share", "allow_trace"} {
+		t.Run(field, func(_t *testing.T) {
+			t := testBackend(_t)
+
+			accId := AccountId("op1", "acc1")
+			SetupTestAccount(t, accId, nil)
+
+			exportKp, err := nkeys.CreateAccount()
+			require.NoError(t, err)
+			exportKey, err := exportKp.PublicKey()
+			require.NoError(t, err)
+
+			// share is only valid for services, allow_trace only for streams
+			importType := "service"
+			if field == "allow_trace" {
+				importType = "stream"
+			}
+
+			impId := accId.importId("imp1")
+			resp, err := WriteConfig(t, impId, map[string]any{
+				"account": exportKey,
+				"subject": "foo",
+				"type":    importType,
+			})
+			RequireNoRespError(t, resp, err)
+
+			resp, err = UpdateConfig(t, impId, map[string]any{field: true})
+			RequireNoRespError(t, resp, err)
+
+			imports := ReadAccountJwt(t, accId).Imports
+			require.Len(t, imports, 1)
+			if field == "share" {
+				assert.True(t, imports[0].Share)
+			} else {
+				assert.True(t, imports[0].AllowTrace)
+			}
+		})
+	}
 }

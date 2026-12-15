@@ -506,7 +506,7 @@ func updateImportParams(params map[string]any, imp *jwt.Import) (bool, bool, err
 		hasParams = true
 		subject, ok := subjectRaw.(string)
 		if !ok {
-			return false, false, fmt.Errorf("subject must be a string, got %T", params["account"])
+			return false, false, fmt.Errorf("subject must be a string, got %T", params["subject"])
 		}
 		sub := jwt.Subject(subject)
 		dirty = dirty || (sub != imp.Subject)
@@ -569,18 +569,18 @@ func updateImportParams(params map[string]any, imp *jwt.Import) (bool, bool, err
 		if !ok {
 			return false, false, fmt.Errorf("share must be a bool, got %T", params["share"])
 		}
-		imp.Share = share
 		dirty = dirty || (share != imp.Share)
+		imp.Share = share
 	}
 
 	if allowTraceRaw, ok := params["allow_trace"]; ok {
 		hasParams = true
 		allowTrace, ok := allowTraceRaw.(bool)
 		if !ok {
-			return false, false, fmt.Errorf("share must be a bool, got %T", params["share"])
+			return false, false, fmt.Errorf("allow_trace must be a bool, got %T", params["allow_trace"])
 		}
-		imp.AllowTrace = allowTrace
 		dirty = dirty || (allowTrace != imp.AllowTrace)
+		imp.AllowTrace = allowTrace
 	}
 
 	return hasParams, dirty, nil

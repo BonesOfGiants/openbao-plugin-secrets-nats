@@ -314,7 +314,10 @@ func (b *backend) pathUserCreateUpdate(ctx context.Context, req *logical.Request
 		if err != nil {
 			return nil, err
 		}
-		storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
+		err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	if err := logical.EndTxStorage(ctx, req); err != nil {

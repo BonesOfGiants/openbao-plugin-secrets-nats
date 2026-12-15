@@ -373,7 +373,10 @@ func (b *backend) pathAccountCreateUpdate(ctx context.Context, req *logical.Requ
 		if err != nil {
 			return nil, err
 		}
-		storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
+		err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
+		if err != nil {
+			return nil, err
+		}
 
 		// are there any situations where we need to update the operator on update,
 		// or only create?

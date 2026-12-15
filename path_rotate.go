@@ -133,6 +133,9 @@ func (b *backend) pathRotateOperator(ctx context.Context, req *logical.Request, 
 
 	// write a new nkey
 	nkey, err := NewOperatorNKey(id)
+	if err != nil {
+		return nil, err
+	}
 	err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
 	if err != nil {
 		return nil, err
@@ -214,6 +217,9 @@ func (b *backend) pathRotateOperatorSigningKey(ctx context.Context, req *logical
 
 	// write a new nkey
 	nkey, err := NewOperatorNKey(id)
+	if err != nil {
+		return nil, err
+	}
 	err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
 	if err != nil {
 		return nil, err
@@ -296,6 +302,9 @@ func (b *backend) pathRotateAccount(ctx context.Context, req *logical.Request, d
 
 	// write a new nkey
 	nkey, err := NewAccountNKey(id)
+	if err != nil {
+		return nil, err
+	}
 	err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
 	if err != nil {
 		return nil, err
@@ -345,6 +354,9 @@ func (b *backend) pathRotateAccountSigningKey(ctx context.Context, req *logical.
 
 	// write a new nkey
 	nkey, err := NewAccountNKey(id)
+	if err != nil {
+		return nil, err
+	}
 	err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
 	if err != nil {
 		return nil, err
@@ -425,6 +437,9 @@ func (b *backend) pathUserKeyRotate(ctx context.Context, req *logical.Request, d
 
 	// write a new nkey
 	nkey, err := NewUserNKey(id)
+	if err != nil {
+		return nil, err
+	}
 	err = storeInStorage(ctx, req.Storage, nkey.nkeyPath(), nkey)
 	if err != nil {
 		return nil, err

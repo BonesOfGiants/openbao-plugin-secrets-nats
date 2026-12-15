@@ -9,7 +9,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
@@ -290,7 +289,7 @@ func NewAccountServer(id accountServerId) *accountServerEntry {
 }
 
 func (b *backend) pathAccountServerCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -531,7 +530,7 @@ func (b *backend) pathAccountServerList(ctx context.Context, req *logical.Reques
 }
 
 func (b *backend) pathAccountServerDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

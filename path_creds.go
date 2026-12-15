@@ -434,6 +434,9 @@ func (b *backend) userCredsRevoke(ctx context.Context, req *logical.Request, dat
 		return nil, nil
 	}
 
+	b.writeLock.Lock()
+	defer b.writeLock.Unlock()
+
 	id := AccountRevocationId(
 		req.Secret.InternalData["op"].(string),
 		req.Secret.InternalData["acc"].(string),

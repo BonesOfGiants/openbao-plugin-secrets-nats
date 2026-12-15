@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/nats-io/jwt/v2"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
@@ -204,7 +203,7 @@ func (b *backend) AccountImport(ctx context.Context, s logical.Storage, id accou
 }
 
 func (b *backend) pathAccountImportCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -426,7 +425,7 @@ func (b *backend) pathAccountImportList(ctx context.Context, req *logical.Reques
 }
 
 func (b *backend) pathAccountImportDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

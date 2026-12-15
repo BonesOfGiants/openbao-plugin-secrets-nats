@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/nats-io/nkeys"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
@@ -174,7 +173,7 @@ func NewAccountRevocationWithParams(id accountRevocationId, creationTime time.Ti
 }
 
 func (b *backend) pathAccountRevocationCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -280,7 +279,7 @@ func (b *backend) pathAccountRevocationList(ctx context.Context, req *logical.Re
 }
 
 func (b *backend) pathAccountRevocationDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

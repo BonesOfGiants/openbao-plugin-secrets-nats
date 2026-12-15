@@ -27,6 +27,10 @@ type inmemTransaction struct {
 
 // Create a new logical.Transaction that tracks Puts and Deletes in memory,
 // writing to the underlying storage only when Commit is called.
+//
+// It gives no isolation from concurrent writers, and Commit is not atomic: if
+// a write fails partway, the earlier writes remain. Callers must serialize
+// writers themselves.
 func NewInmemTransaction(s logical.Storage) logical.Transaction {
 	return &inmemTransaction{
 		s:       s,

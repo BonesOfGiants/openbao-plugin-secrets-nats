@@ -12,6 +12,7 @@ import (
 
 	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/abstractnats"
 	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/accountserver"
+	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/nats-io/jwt/v2"
 	nats "github.com/nats-io/nats.go"
 	"github.com/nats-io/nkeys"
@@ -111,6 +112,11 @@ type backend struct {
 	accCacheLock       sync.RWMutex
 	accNkeyToNameCache operatorMap[nkeyToNameMap]
 
+	// writeLock serializes requests that modify storage. Handlers read,
+	// modify and write several entries (such as an account and its jwt), and
+	// storage without transactions gives no isolation between them.
+	writeLock sync.Mutex
+
 	// accountUpdateQueue *queue.PriorityQueue
 	// // queueCtx is the context for the account update queue
 	// queueCtx context.Context
@@ -207,6 +213,24 @@ func Backend() *backend {
 		RunningVersion:    PluginVersion,
 	}
 	return &b
+}
+
+// beginTx takes the write lock and starts a transaction on the request's
+// storage. The returned function rolls back an uncommitted transaction and
+// releases the lock; defer it in the handler.
+func (b *backend) beginTx(ctx context.Context, req *logical.Request) (func(), error) {
+	b.writeLock.Lock()
+
+	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	if err != nil {
+		b.writeLock.Unlock()
+		return nil, err
+	}
+
+	return func() {
+		txRollback()
+		b.writeLock.Unlock()
+	}, nil
 }
 
 func (b *backend) writeAccountToCache(id accountId, key string) {
@@ -487,6 +511,9 @@ type periodicDirtyAccounts struct {
 // periodicPruneRevocations deletes expired revocations and reissues the jwts
 // of the affected accounts in a single transaction.
 func (b *backend) periodicPruneRevocations(ctx context.Context, req *logical.Request) (*periodicDirtyAccounts, error) {
+	b.writeLock.Lock()
+	defer b.writeLock.Unlock()
+
 	txRollback, err := logical.StartTxStorage(ctx, req)
 	if err != nil {
 		return nil, err

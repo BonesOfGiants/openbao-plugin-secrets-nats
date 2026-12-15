@@ -8,7 +8,6 @@ import (
 	"iter"
 	"net/http"
 
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
 
@@ -519,7 +518,7 @@ func (b *backend) pathOperatorNkeyRead(ctx context.Context, req *logical.Request
 // operator-signing-key
 
 func (b *backend) pathOperatorSigningNkeyCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -621,7 +620,7 @@ func (b *backend) pathOperatorSigningNkeyExistenceCheck(ctx context.Context, req
 }
 
 func (b *backend) pathOperatorSigningNkeyDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -761,7 +760,7 @@ func (b *backend) pathAccountNkeyRead(ctx context.Context, req *logical.Request,
 // account-signing-key
 
 func (b *backend) pathAccountSigningNkeyCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -887,7 +886,7 @@ func (b *backend) pathAccountSigningNkeyExistenceCheck(ctx context.Context, req 
 }
 
 func (b *backend) pathAccountSigningNkeyDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

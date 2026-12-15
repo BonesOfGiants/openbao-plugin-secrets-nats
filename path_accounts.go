@@ -12,8 +12,6 @@ import (
 	"github.com/nats-io/nkeys"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
-
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 )
 
 const (
@@ -311,7 +309,7 @@ func NewAccountWithParams(id accountId, claims json.RawMessage) *accountEntry {
 }
 
 func (b *backend) pathAccountCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -513,7 +511,7 @@ func (b *backend) pathAccountList(ctx context.Context, req *logical.Request, dat
 }
 
 func (b *backend) pathAccountDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

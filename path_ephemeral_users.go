@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/shimtx"
 	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
@@ -209,7 +208,7 @@ func (b *backend) EphemeralUser(ctx context.Context, s logical.Storage, id ephem
 }
 
 func (b *backend) pathEphemeralUserCreateUpdate(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +345,7 @@ func (b *backend) pathEphemeralUserList(ctx context.Context, req *logical.Reques
 }
 
 func (b *backend) pathEphemeralUserDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
-	txRollback, err := shimtx.StartTxStorageWithShim(ctx, req)
+	txRollback, err := b.beginTx(ctx, req)
 	if err != nil {
 		return nil, err
 	}

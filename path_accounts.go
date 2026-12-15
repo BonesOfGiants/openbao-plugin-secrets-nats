@@ -756,6 +756,10 @@ func (b *backend) updateAccountSyncStatus(ctx context.Context, s logical.Storage
 		if err != nil {
 			return err
 		}
+		if account == nil {
+			// the account was deleted in the meantime
+			return nil
+		}
 		if account.Status.Sync == nil {
 			account.Status.Sync = &syncStatus{}
 		}

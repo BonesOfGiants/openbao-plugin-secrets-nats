@@ -621,3 +621,11 @@ func TestBackend_Account_DeleteSync(t *testing.T) {
 		AssertConfigDeleted(t, accId)
 	})
 }
+
+func TestBackend_Account_SyncStatusDeleted(_t *testing.T) {
+	t := testBackend(_t)
+	b := t.Backend.(*backend)
+
+	err := b.updateAccountSyncStatus(context.Background(), t, AccountId("op1", "missing"), nil)
+	assert.NoError(t, err)
+}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/abstractnats"
+	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/accountserver"
 	"github.com/nats-io/jwt/v2"
 	"github.com/nats-io/nkeys"
 	"github.com/openbao/openbao/sdk/v2/logical"
@@ -568,4 +569,55 @@ func TestBackend_Account_CascadingDelete(_t *testing.T) {
 	AssertNKeyDeleted(t, userId)
 	// ephemeral user
 	AssertConfigDeleted(t, ephUserId)
+}
+
+func TestBackend_Account_DeleteSync(t *testing.T) {
+	t.Run("delete is aborted when the nats delete fails", func(_t *testing.T) {
+		n := abstractnats.NewMock(_t)
+		defer n.AssertNoLingering(_t)
+		t := testBackendWithNats(_t, n)
+
+		accId := AccountId("op1", "acc1")
+		SetupTestAccount(t, accId, nil)
+
+		resp, err := WriteConfig(t, accId.operatorId().accountServerId(), map[string]any{
+			"servers":         []string{"nats://localhost:4222"},
+			"sync_now":        false,
+			"disable_lookups": true,
+		})
+		RequireNoRespError(t, resp, err)
+
+		n.ExpectInboxSubscription()
+		n.ExpectPublish(accountserver.SysClaimsDeleteSubject, func(_ abstractnats.MockNatsConnection, _, _ string, _ []byte) error {
+			return errors.New("connection lost")
+		})
+
+		_, err = DeleteConfig(t, accId, nil)
+		require.ErrorContains(t, err, "connection lost")
+
+		resp, err = ReadConfig(t, accId)
+		RequireNoRespError(t, resp, err)
+		assert.NotNil(t, resp, "account should still exist")
+		assert.NotNil(t, ReadAccountJwt(t, accId))
+	})
+
+	t.Run("delete proceeds when the account server is suspended", func(_t *testing.T) {
+		n := abstractnats.NewMock(_t)
+		defer n.AssertNoLingering(_t)
+		t := testBackendWithNats(_t, n)
+
+		accId := AccountId("op1", "acc1")
+		SetupTestAccount(t, accId, nil)
+
+		resp, err := WriteConfig(t, accId.operatorId().accountServerId(), map[string]any{
+			"servers":  []string{"nats://localhost:4222"},
+			"suspend":  true,
+			"sync_now": false,
+		})
+		RequireNoRespError(t, resp, err)
+
+		resp, err = DeleteConfig(t, accId, nil)
+		RequireNoRespError(t, resp, err)
+		AssertConfigDeleted(t, accId)
+	})
 }

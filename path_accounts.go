@@ -539,7 +539,8 @@ func (b *backend) pathAccountDelete(ctx context.Context, req *logical.Request, d
 	if err != nil {
 		b.Logger().Warn("failed to sync account delete", "operator", id.op, "account", id.acc, "error", err)
 
-		return nil, fmt.Errorf("failed to delete account in nats server: %w", err)
+		return nil, fmt.Errorf("failed to delete account in nats server, so it was not deleted; "+
+			"to delete it anyway, suspend the account server or set its disable_deletes: %w", err)
 	}
 
 	// disable for now, exploring other robustness options
@@ -776,54 +777,47 @@ func (b *backend) updateAccountSyncStatus(ctx context.Context, s logical.Storage
 	})
 }
 
+// syncAccountDelete asks the NATS servers to delete the account. It returns an
+// error if the delete could not be sent or was rejected, since the account
+// would otherwise remain usable on the servers.
 func (b *backend) syncAccountDelete(
 	ctx context.Context,
 	id accountId,
 ) error {
-	var syncErr error = nil
-
 	srv, err := b.startAccountServer(ctx, id.operatorId().accountServerId(), false)
 	if err != nil {
-		syncErr = err
-	} else if srv == nil {
+		return err
+	}
+	if srv == nil {
+		// no account server is configured, or it is suspended
 		return nil
-	} else {
-		operatorNkey, err := b.Nkey(ctx, b.s, id.operatorId())
-		if err != nil {
-			return err
-		} else if operatorNkey == nil {
-			return fmt.Errorf("unable to sync, operator nkey does not exist")
-		}
-
-		operatorKeyPair, err := operatorNkey.keyPair()
-		if err != nil {
-			return err
-		}
-
-		// read account nkey
-		accNkey, err := b.Nkey(ctx, b.s, id)
-		if err != nil {
-			return err
-		} else if accNkey == nil {
-			return fmt.Errorf("unable to sync, account nkey does not exist")
-		}
-		accountKeyPair, err := accNkey.keyPair()
-		if err != nil {
-			return err
-		}
-
-		err = srv.DeleteAccount(accountKeyPair, operatorKeyPair)
-		if err != nil {
-			syncErr = err
-		}
 	}
 
-	if syncErr != nil {
-		// we don't update the account sync status because we're deleting it!
-		b.Logger().Warn("failed to sync account delete", "operator", id.op, "account", id.acc, "err", syncErr)
+	operatorNkey, err := b.Nkey(ctx, b.s, id.operatorId())
+	if err != nil {
+		return err
+	} else if operatorNkey == nil {
+		return fmt.Errorf("unable to sync, operator nkey does not exist")
 	}
 
-	return nil
+	operatorKeyPair, err := operatorNkey.keyPair()
+	if err != nil {
+		return err
+	}
+
+	// read account nkey
+	accNkey, err := b.Nkey(ctx, b.s, id)
+	if err != nil {
+		return err
+	} else if accNkey == nil {
+		return fmt.Errorf("unable to sync, account nkey does not exist")
+	}
+	accountKeyPair, err := accNkey.keyPair()
+	if err != nil {
+		return err
+	}
+
+	return srv.DeleteAccount(accountKeyPair, operatorKeyPair)
 }
 
 func (b *backend) syncAccountRotate(

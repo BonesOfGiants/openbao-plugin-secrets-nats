@@ -978,7 +978,9 @@ This endpoint deletes an account.
 > - account revocations
 > - users and ephemeral users
 
-Warning! Deleting an account will also delete all of the objects under the account:
+If an account server is configured for the operator, the account is first deleted from the NATS servers.
+If that delete fails, the account is not deleted. To delete it regardless, suspend the account server
+or set its `disable_deletes` parameter.
 
 | Method   | Path                                |
 | :------- | :---------------------------------- |

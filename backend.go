@@ -629,13 +629,22 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 			goto update_status
 		}
 
-		nc, err := b.NatsConnectionFunc(
-			accountServer.Servers,
+		opts := []nats.Option{
 			nats.Name(accountServer.ClientName),
 			authCb,
-			nats.Timeout(accountServer.ConnectTimeout),
-			nats.ReconnectWait(accountServer.ReconnectWait),
-			nats.MaxReconnects(accountServer.MaxReconnects),
+		}
+		// unset values keep the nats.go defaults rather than disabling timeouts and reconnects
+		if accountServer.ConnectTimeout > 0 {
+			opts = append(opts, nats.Timeout(accountServer.ConnectTimeout))
+		}
+		if accountServer.ReconnectWait > 0 {
+			opts = append(opts, nats.ReconnectWait(accountServer.ReconnectWait))
+		}
+		if accountServer.MaxReconnects != 0 {
+			opts = append(opts, nats.MaxReconnects(accountServer.MaxReconnects))
+		}
+
+		opts = append(opts,
 			nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
 				// nats.go reconnects on its own, and the auth callback re-reads the config
 				b.Logger().Debug("account server: disconnected from nats", "operator", id.op, "error", err)
@@ -649,6 +658,8 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 				b.evictAccountServer(id.op, created.Load())
 			}),
 		)
+
+		nc, err := b.NatsConnectionFunc(accountServer.Servers, opts...)
 		if err != nil {
 			syncErr = fmt.Errorf("failed to create nats connection: %w", err)
 			goto update_status

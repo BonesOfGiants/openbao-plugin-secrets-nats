@@ -766,3 +766,52 @@ func TestBackend_Operator_AccountServer_ConnectionEvents(t *testing.T) {
 	assert.Equal(t, 2, connects)
 	assert.NotNil(t, b.accServerCache[id.op])
 }
+
+func TestBackend_Operator_AccountServer_ConnectionOptions(t *testing.T) {
+	connectWith := func(t *testing.T, config map[string]any) nats.Options {
+		n := abstractnats.NewMock(t)
+		tc := testBackendWithNats(t, n)
+		b := tc.Backend.(*backend)
+
+		var opts nats.Options
+		b.NatsConnectionFunc = func(servers []string, o ...nats.Option) (abstractnats.NatsConnection, error) {
+			opts = nats.GetDefaultOptions()
+			for _, opt := range o {
+				require.NoError(t, opt(&opts))
+			}
+			return n.ValidateConnection(servers, o...)
+		}
+
+		id := AccountServerId("op1")
+		SetupTestOperator(tc, id.operatorId(), nil)
+
+		config["servers"] = []string{"nats://localhost:4222"}
+		config["sync_now"] = false
+		config["disable_lookups"] = true
+		resp, err := WriteConfig(tc, id, config)
+		RequireNoRespError(tc, resp, err)
+
+		return opts
+	}
+
+	t.Run("unset values keep the nats defaults", func(t *testing.T) {
+		opts := connectWith(t, map[string]any{})
+
+		defaults := nats.GetDefaultOptions()
+		assert.Equal(t, defaults.Timeout, opts.Timeout)
+		assert.Equal(t, defaults.ReconnectWait, opts.ReconnectWait)
+		assert.Equal(t, defaults.MaxReconnect, opts.MaxReconnect)
+	})
+
+	t.Run("set values are used", func(t *testing.T) {
+		opts := connectWith(t, map[string]any{
+			"connect_timeout": "5s",
+			"reconnect_wait":  "3s",
+			"max_reconnects":  -1,
+		})
+
+		assert.Equal(t, 5*time.Second, opts.Timeout)
+		assert.Equal(t, 3*time.Second, opts.ReconnectWait)
+		assert.Equal(t, -1, opts.MaxReconnect)
+	})
+}

@@ -119,7 +119,7 @@ func pathConfigAccountServer(b *backend) []*framework.Path {
 				},
 				"max_reconnects": {
 					Type:        framework.TypeInt,
-					Description: "Maximum reconnects for the NATS connection. If not set or set to 0, the default NATS value will be used.",
+					Description: "Maximum reconnects for the NATS connection. If not set or set to 0, the default NATS value will be used. A negative value reconnects indefinitely.",
 					Required:    false,
 				},
 				"reconnect_wait": {

@@ -458,7 +458,7 @@ This endpoint configures the account server for an operator.
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If not set or set to 0, the default NATS value will be used.
 - `max_reconnects` `(int: 0)` - Maximum reconnects for the NATS connection.
-  If not set or set to 0, the default NATS value will be used.
+  If not set or set to 0, the default NATS value will be used. A negative value reconnects indefinitely.
 - `reconnect_wait` `(string: "")` - Reconnect wait for the NATS connection,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If not set or set to 0, the default NATS value will be used.

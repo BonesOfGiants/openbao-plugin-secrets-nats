@@ -462,6 +462,8 @@ This endpoint configures the account server for an operator.
 - `reconnect_wait` `(string: "")` - Reconnect wait for the NATS connection,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If not set or set to 0, the default NATS value will be used.
+- `tls_ca_cert` `(string: "")` - PEM encoded CA certificate(s) used to verify the NATS servers.
+  When set, the connection requires TLS. If not set, TLS is only used if the server URLs or the servers require it, verified against the system roots.
 - `client_name` `(string: "openbao")` - The connection name for the account server NATS client.
 - `disable_lookups` `(bool: false)` - Whether to disable responding to account lookup requests from the NATS cluster.
 - `disable_updates` `(bool: false)` - Whether to disable sending account updates to the NATS cluster.
@@ -518,6 +520,7 @@ $ curl \
 - `connect_timeout` `(int: <optional>)` - Connection timeout for the NATS connection in seconds.
 - `max_reconnects` `(int: <optional>)` - Maximum reconnects for the NATS connection.
 - `reconnect_wait` `(int: <optional>)` - Reconnect wait for the NATS connection in seconds.
+- `tls_ca_cert` `(string: <optional>)` - PEM encoded CA certificate(s) used to verify the NATS servers.
 - `client_name` `(string)` - The connection name for the account server NATS client.
 - `disable_lookups` `(bool: false)` - Whether responding to account lookup requests from the NATS cluster is disabled.
 - `disable_updates` `(bool: false)` - Whether sending account updates to the NATS cluster is disabled.

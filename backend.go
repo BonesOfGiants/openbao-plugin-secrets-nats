@@ -2,6 +2,7 @@ package natsbackend
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"iter"
 	"strings"
@@ -642,6 +643,17 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 		}
 		if accountServer.MaxReconnects != 0 {
 			opts = append(opts, nats.MaxReconnects(accountServer.MaxReconnects))
+		}
+		if accountServer.TlsCaCert != "" {
+			pool, err := parseCaCertPool(accountServer.TlsCaCert)
+			if err != nil {
+				syncErr = fmt.Errorf("invalid tls_ca_cert: %w", err)
+				goto update_status
+			}
+			opts = append(opts, nats.Secure(&tls.Config{
+				RootCAs:    pool,
+				MinVersion: tls.VersionTLS12,
+			}))
 		}
 
 		opts = append(opts,

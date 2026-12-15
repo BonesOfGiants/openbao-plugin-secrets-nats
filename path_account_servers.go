@@ -2,6 +2,7 @@ package natsbackend
 
 import (
 	"context"
+	"crypto/x509"
 	"fmt"
 	"maps"
 	"net/http"
@@ -27,6 +28,9 @@ type accountServerEntry struct {
 	ReconnectWait  time.Duration `json:"reconnect_wait"`
 
 	ClientName string `json:"client_name"`
+
+	// PEM encoded CA certificates used to verify the NATS servers
+	TlsCaCert string `json:"tls_ca_cert,omitempty"`
 
 	// Whether to disable account lookup request support
 	DisableAccountLookup bool `json:"disable_lookups"`
@@ -127,6 +131,11 @@ func pathConfigAccountServer(b *backend) []*framework.Path {
 					Description: "Reconnect wait for the NATS connection, specified in seconds or as a Go duration format string, e.g. `\"1h\"`. If not set or set to 0, the default NATS value will be used.",
 					Required:    false,
 				},
+				"tls_ca_cert": {
+					Type:        framework.TypeString,
+					Description: "PEM encoded CA certificate(s) used to verify the NATS servers. When set, the connection requires TLS. If not set, TLS is only used if the server URLs or the servers require it, verified against the system roots.",
+					Required:    false,
+				},
 				"client_name": {
 					Type:        framework.TypeString,
 					Description: "The connection name for the account server NATS client.",
@@ -194,6 +203,10 @@ func pathConfigAccountServer(b *backend) []*framework.Path {
 									Type:        framework.TypeDurationSecond,
 									Description: "Reconnect wait for the NATS connection in seconds.",
 									Required:    false,
+								},
+								"tls_ca_cert": {
+									Type:        framework.TypeString,
+									Description: "PEM encoded CA certificate(s) used to verify the NATS servers.",
 								},
 								"client_name": {
 									Type:        framework.TypeString,
@@ -361,6 +374,17 @@ func (b *backend) pathAccountServerCreateUpdate(ctx context.Context, req *logica
 		sync.DisableAccountDelete = disableAccountDelete.(bool)
 	}
 
+	if tlsCaCertRaw, ok := d.GetOk("tls_ca_cert"); ok {
+		tlsCaCert := tlsCaCertRaw.(string)
+		if tlsCaCert != "" {
+			if _, err := parseCaCertPool(tlsCaCert); err != nil {
+				return logical.ErrorResponse("invalid tls_ca_cert: %s", err.Error()), nil
+			}
+		}
+		syncDirty = syncDirty || (sync.TlsCaCert != tlsCaCert)
+		sync.TlsCaCert = tlsCaCert
+	}
+
 	oldSyncUserName := sync.ClientName
 	if syncUserName, ok := d.GetOk("client_name"); ok {
 		syncDirty = syncDirty || (oldSyncUserName != syncUserName)
@@ -463,6 +487,10 @@ func (b *backend) pathAccountServerRead(ctx context.Context, req *logical.Reques
 		data["reconnect_wait"] = int(sync.ReconnectWait.Seconds())
 	}
 
+	if sync.TlsCaCert != "" {
+		data["tls_ca_cert"] = sync.TlsCaCert
+	}
+
 	if sync.DisableAccountLookup {
 		data["disable_lookups"] = sync.DisableAccountLookup
 	}
@@ -523,4 +551,13 @@ func (b *backend) pathAccountServerDelete(ctx context.Context, req *logical.Requ
 	b.closeAccountServer(id.op)
 
 	return nil, nil
+}
+
+// parseCaCertPool parses one or more PEM encoded CA certificates.
+func parseCaCertPool(pemCerts string) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(pemCerts)) {
+		return nil, fmt.Errorf("no valid PEM encoded certificates found")
+	}
+	return pool, nil
 }

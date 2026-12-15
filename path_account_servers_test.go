@@ -2,8 +2,15 @@ package natsbackend
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -813,5 +820,77 @@ func TestBackend_Operator_AccountServer_ConnectionOptions(t *testing.T) {
 		assert.Equal(t, 5*time.Second, opts.Timeout)
 		assert.Equal(t, 3*time.Second, opts.ReconnectWait)
 		assert.Equal(t, -1, opts.MaxReconnect)
+	})
+}
+
+func testCaCertPem(t *testing.T) string {
+	t.Helper()
+
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test ca"},
+		NotBefore:             time.Now(),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	require.NoError(t, err)
+
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+func TestBackend_Operator_AccountServer_TlsCaCert(t *testing.T) {
+	t.Run("invalid ca cert is rejected", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := AccountServerId("op1")
+		SetupTestOperator(t, id.operatorId(), nil)
+
+		resp, err := WriteConfig(t, id, map[string]any{
+			"servers":     []string{"nats://localhost:4222"},
+			"tls_ca_cert": "not a certificate",
+		})
+		require.NoError(t, err)
+		assert.ErrorContains(t, resp.Error(), "invalid tls_ca_cert")
+	})
+
+	t.Run("ca cert configures tls", func(_t *testing.T) {
+		n := abstractnats.NewMock(_t)
+		t := testBackendWithNats(_t, n)
+		b := t.Backend.(*backend)
+
+		var opts nats.Options
+		b.NatsConnectionFunc = func(servers []string, o ...nats.Option) (abstractnats.NatsConnection, error) {
+			opts = nats.GetDefaultOptions()
+			for _, opt := range o {
+				require.NoError(t, opt(&opts))
+			}
+			return n.ValidateConnection(servers, o...)
+		}
+
+		id := AccountServerId("op1")
+		SetupTestOperator(t, id.operatorId(), nil)
+
+		caCert := testCaCertPem(_t)
+		resp, err := WriteConfig(t, id, map[string]any{
+			"servers":         []string{"nats://localhost:4222"},
+			"sync_now":        false,
+			"disable_lookups": true,
+			"tls_ca_cert":     caCert,
+		})
+		RequireNoRespError(t, resp, err)
+
+		assert.True(t, opts.Secure)
+		require.NotNil(t, opts.TLSConfig)
+		assert.NotNil(t, opts.TLSConfig.RootCAs)
+
+		resp, err = ReadConfig(t, id)
+		RequireNoRespError(t, resp, err)
+		assert.Equal(t, caCert, resp.Data["tls_ca_cert"])
 	})
 }

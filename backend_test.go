@@ -421,6 +421,25 @@ func ReadCreds(t testContext, id credsPather, data map[string]any) (*logical.Res
 	})
 }
 
+// RevokeCreds revokes the lease attached to a creds response. The secret's
+// internal data is round-tripped through JSON, as OpenBao does when it
+// persists leases.
+func RevokeCreds(t testContext, credsResp *logical.Response) (*logical.Response, error) {
+	t.Helper()
+
+	raw, err := json.Marshal(credsResp.Secret)
+	require.NoError(t, err)
+
+	var secret logical.Secret
+	require.NoError(t, json.Unmarshal(raw, &secret))
+
+	return t.HandleRequest(context.Background(), &logical.Request{
+		Operation: logical.RevokeOperation,
+		Storage:   t,
+		Secret:    &secret,
+	})
+}
+
 func ReadEphemeralCreds(t testContext, id ephemeralUserId, session string, data map[string]any) (*logical.Response, error) {
 	t.Helper()
 

@@ -259,6 +259,23 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 	return resp, nil
 }
 
+// internalDataInt64 reads an integer stored in lease internal data, which is
+// a float64 after a JSON round trip but may be an int64 when passed in-process.
+func internalDataInt64(raw any) (int64, error) {
+	switch v := raw.(type) {
+	case float64:
+		return int64(v), nil
+	case int64:
+		return v, nil
+	case int:
+		return int64(v), nil
+	case json.Number:
+		return v.Int64()
+	default:
+		return 0, fmt.Errorf("unexpected type %T", raw)
+	}
+}
+
 // resolveCredsTtl determines the ttl of generated creds. A requested ttl that is
 // unset or not positive falls back to the default ttl, then to the system
 // default. The result is clamped by maxTtl and the system max ttl, and is
@@ -385,9 +402,12 @@ func (b *backend) generateUserCreds(idKey nkeys.KeyPair, signingKey nkeys.KeyPai
 }
 
 func (b *backend) userCredsRevoke(ctx context.Context, req *logical.Request, data *framework.FieldData) (*logical.Response, error) {
-	expRaw := req.Secret.InternalData["exp"]
+	expUnix, err := internalDataInt64(req.Secret.InternalData["exp"])
+	if err != nil {
+		return nil, fmt.Errorf("invalid lease internal data: %w", err)
+	}
 
-	exp := time.Unix(int64(expRaw.(float64)), 0)
+	exp := time.Unix(expUnix, 0)
 	now := time.Now()
 	ttl := exp.Sub(now)
 
@@ -430,6 +450,12 @@ func (b *backend) userCredsRevoke(ctx context.Context, req *logical.Request, dat
 	err = storeInStorage(ctx, req.Storage, id.configPath(), revocation)
 	if err != nil {
 		return nil, err
+	}
+
+	// the revocation only takes effect once it is part of the account jwt
+	_, err = b.issueAndSaveAccountJWT(ctx, req.Storage, id.accountId())
+	if err != nil {
+		return nil, fmt.Errorf("failed to reissue jwt for account %q: %w", id.acc, err)
 	}
 
 	err = b.syncAccountUpdate(ctx, id.accountId())

@@ -708,3 +708,56 @@ func TestBackend_Creds_Tags(t *testing.T) {
 		assert.Equal(t, jwt.TagList{"k1:v1"}, userClaims.Tags)
 	})
 }
+
+func TestBackend_Creds_Revoke(t *testing.T) {
+	t.Run("revoking a lease revokes the user in the account jwt", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := UserId("op1", "acc1", "user1")
+		SetupTestUser(t, id, nil)
+
+		resp, err := ReadCreds(t, id, map[string]any{"ttl": "1h"})
+		RequireNoRespError(t, resp, err)
+
+		userPub := ReadPublicKey(t, id)
+		assert.NotContains(t, ReadAccountJwt(t, id.accountId()).Revocations, userPub)
+
+		revokeResp, err := RevokeCreds(t, resp)
+		RequireNoRespError(t, revokeResp, err)
+
+		assert.Contains(t, ReadAccountJwt(t, id.accountId()).Revocations, userPub)
+	})
+
+	t.Run("revoking an ephemeral lease revokes the session key", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := EphemeralUserId("op1", "acc1", "user1")
+		SetupTestUser(t, id, nil)
+
+		resp, err := ReadEphemeralCreds(t, id, "session1", map[string]any{"ttl": "1h"})
+		RequireNoRespError(t, resp, err)
+
+		claims, err := jwt.DecodeUserClaims(resp.Data["jwt"].(string))
+		require.NoError(t, err)
+
+		revokeResp, err := RevokeCreds(t, resp)
+		RequireNoRespError(t, revokeResp, err)
+
+		assert.Contains(t, ReadAccountJwt(t, id.accountId()).Revocations, claims.Subject)
+	})
+
+	t.Run("revoking an expiring lease is a noop", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := UserId("op1", "acc1", "user1")
+		SetupTestUser(t, id, nil)
+
+		resp, err := ReadCreds(t, id, map[string]any{"ttl": "1s"})
+		RequireNoRespError(t, resp, err)
+
+		revokeResp, err := RevokeCreds(t, resp)
+		RequireNoRespError(t, revokeResp, err)
+
+		assert.Empty(t, ReadAccountJwt(t, id.accountId()).Revocations)
+	})
+}

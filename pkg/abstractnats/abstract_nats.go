@@ -55,7 +55,8 @@ func (c *natsConn) SubscribeSync(subj string) (NatsSubscription, error) {
 	}
 
 	return &natsSub{
-		s: sub,
+		nc: c,
+		s:  sub,
 	}, nil
 }
 
@@ -63,7 +64,8 @@ func (c *natsConn) Subscribe(subj string, cb MsgHandler) (NatsSubscription, erro
 	sub, err := c.c.Subscribe(subj, func(msg *nats.Msg) {
 		m := NewMsg(msg)
 		m.Sub = &natsSub{
-			s: msg.Sub,
+			nc: c,
+			s:  msg.Sub,
 		}
 		cb(m)
 	})
@@ -72,7 +74,8 @@ func (c *natsConn) Subscribe(subj string, cb MsgHandler) (NatsSubscription, erro
 	}
 
 	return &natsSub{
-		s: sub,
+		nc: c,
+		s:  sub,
 	}, nil
 }
 

@@ -202,6 +202,13 @@ $ nats --server=0.0.0.0:4222 --creds=./user.creds pub events.hello 'Hello!'
 
 <!-- todo: create developer guide -->
 
+## Development
+
+Run the unit tests with `make test`. `make test-integration` runs the
+plugin against an embedded NATS server, from the separate `integration`
+module so the server's dependencies stay out of the plugin's vendor
+directory. Set `NATS_IT_DEBUG=1` to see the plugin and server logs.
+
 ## Acknowledgements
 
 Though it shares no code with its progenitor, this plugin owes its existence 

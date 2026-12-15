@@ -453,6 +453,7 @@ func (b *backend) pathOperatorCreateUpdate(ctx context.Context, req *logical.Req
 		}
 	}
 
+	updatedAccounts := []accountId{}
 	if operator.DefaultSigningKey != oldDefaultSigningKey {
 		for account, err := range b.listAccounts(ctx, req.Storage, id) {
 			if err != nil {
@@ -474,12 +475,17 @@ func (b *backend) pathOperatorCreateUpdate(ctx context.Context, req *logical.Req
 			for _, v := range warnings {
 				resp.AddWarning(v)
 			}
+
+			updatedAccounts = append(updatedAccounts, account.accountId)
 		}
 	}
 
 	if err := logical.EndTxStorage(ctx, req); err != nil {
 		return nil, err
 	}
+
+	// no-op while the account server is suspended after an operator jwt change
+	b.syncAccountUpdates(ctx, resp, updatedAccounts)
 
 	return resp, nil
 }

@@ -851,6 +851,18 @@ func (b *backend) periodicRefreshAccounts(ctx context.Context, s logical.Storage
 	return nil
 }
 
+// syncAccountUpdates pushes the jwts of the given accounts, adding a warning
+// to resp for each one that could not be synced.
+func (b *backend) syncAccountUpdates(ctx context.Context, resp *logical.Response, ids []accountId) {
+	for _, accId := range ids {
+		err := b.syncAccountUpdate(ctx, accId)
+		if err != nil {
+			b.Logger().Warn("failed to sync account", "operator", accId.op, "account", accId.acc, "error", err)
+			resp.AddWarning(fmt.Sprintf("unable to sync jwt for account %q: %s", accId.acc, err))
+		}
+	}
+}
+
 type syncErrors map[string]error
 
 func (b *backend) syncOperatorAccounts(ctx context.Context, s logical.Storage, id operatorId) (syncErrors, error) {

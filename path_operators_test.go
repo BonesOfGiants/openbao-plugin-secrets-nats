@@ -600,6 +600,10 @@ func TestBackend_Operator_Claims_Suspend(t *testing.T) {
 		})
 		RequireNoRespError(t, resp, err)
 
+		// the default signing key change reissues the system account jwt,
+		// which is synced since the account server isn't suspended
+		ExpectUpdateSync(t, nats, nil)
+
 		WriteConfig(t, opId, map[string]any{
 			"default_signing_key": "sk1",
 		})

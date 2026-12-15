@@ -560,6 +560,7 @@ func (b *backend) pathOperatorSigningNkeyCreateUpdate(ctx context.Context, req *
 		}
 	}
 
+	updatedAccounts := []accountId{}
 	if newNkey {
 		operator, err := b.Operator(ctx, req.Storage, id.operatorId())
 		if err != nil {
@@ -587,6 +588,8 @@ func (b *backend) pathOperatorSigningNkeyCreateUpdate(ctx context.Context, req *
 				for _, v := range warnings {
 					resp.AddWarning(v)
 				}
+
+				updatedAccounts = append(updatedAccounts, account.accountId)
 			}
 		}
 	}
@@ -594,6 +597,10 @@ func (b *backend) pathOperatorSigningNkeyCreateUpdate(ctx context.Context, req *
 	if err := logical.EndTxStorage(ctx, req); err != nil {
 		return nil, err
 	}
+
+	// the servers accept these jwts once they trust the new signing key
+	// through an updated operator jwt
+	b.syncAccountUpdates(ctx, resp, updatedAccounts)
 
 	return resp, nil
 }
@@ -688,16 +695,7 @@ func (b *backend) pathOperatorSigningNkeyDelete(ctx context.Context, req *logica
 		return nil, err
 	}
 
-	if len(updatedAccounts) > 0 {
-		for _, accId := range updatedAccounts {
-			// todo refetching op sync every time
-			err := b.syncAccountUpdate(ctx, accId)
-			if err != nil {
-				b.Logger().Warn("failed to sync account", "operator", accId.op, "account", accId.acc, "error", err)
-				resp.AddWarning(fmt.Sprintf("unable to sync jwt for account %q: %s", accId.acc, err))
-			}
-		}
-	}
+	b.syncAccountUpdates(ctx, resp, updatedAccounts)
 
 	return resp, nil
 }

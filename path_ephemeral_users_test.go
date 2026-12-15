@@ -292,3 +292,41 @@ func TestBackend_EphemeralUser_Claims(t *testing.T) {
 		assert.NotContains(t, resp.Data, "claims")
 	})
 }
+
+func TestBackend_EphemeralUser_InvalidClaimsNotStored(t *testing.T) {
+	invalidClaims := map[string]any{
+		"src": []string{"not-a-cidr"},
+	}
+
+	t.Run("new user", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := EphemeralUserId("op1", "acc1", "user1")
+		SetupTestAccount(t, id.accountId(), nil)
+
+		resp, err := WriteConfig(t, id, map[string]any{"claims": invalidClaims})
+		require.NoError(t, err)
+		require.True(t, resp.IsError())
+
+		resp, err = ReadConfig(t, id)
+		RequireNoRespError(t, resp, err)
+		assert.Nil(t, resp, "user should not have been created")
+	})
+
+	t.Run("existing user", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := EphemeralUserId("op1", "acc1", "user1")
+		SetupTestUser(t, id, map[string]any{
+			"claims": map[string]any{"tags": []string{"tag1"}},
+		})
+
+		resp, err := WriteConfig(t, id, map[string]any{"claims": invalidClaims})
+		require.NoError(t, err)
+		require.True(t, resp.IsError())
+
+		resp, err = ReadConfig(t, id)
+		RequireNoRespError(t, resp, err)
+		assert.Equal(t, map[string]any{"tags": []any{"tag1"}}, resp.Data["claims"])
+	})
+}

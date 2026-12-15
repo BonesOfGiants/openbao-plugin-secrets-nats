@@ -299,6 +299,10 @@ func (b *backend) pathUserCreateUpdate(ctx context.Context, req *logical.Request
 	if err != nil {
 		return nil, err
 	}
+	if resp.IsError() {
+		// reject the write; nothing has been stored yet
+		return resp, nil
+	}
 
 	err = storeInStorage(ctx, req.Storage, id.configPath(), user)
 	if err != nil {

@@ -2,6 +2,7 @@ package accountserver
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -83,6 +84,13 @@ func (r *AccountServer) accountLookupRequest(msg *abstractnats.Msg) {
 	}
 }
 
+// ErrNoResponders is returned when no NATS server answered a claim request.
+var ErrNoResponders = errors.New("no nats server responded to the claim request; check that the servers use a nats resolver")
+
+// claimResponseSettle is how long to keep collecting responses from other
+// servers in the cluster after the first response arrives.
+const claimResponseSettle = 250 * time.Millisecond
+
 func (r *AccountServer) claimUpdateRequest(subject string, data []byte, timeout time.Duration) error {
 	ib := nats.NewInbox()
 	sub, err := r.nc.SubscribeSync(ib)
@@ -97,6 +105,7 @@ func (r *AccountServer) claimUpdateRequest(subject string, data []byte, timeout 
 	}
 
 	deadline := time.Now().Add(timeout)
+	responses := 0
 
 	for time.Now().Before(deadline) {
 		msg, err := sub.NextMsg(time.Until(deadline))
@@ -108,6 +117,11 @@ func (r *AccountServer) claimUpdateRequest(subject string, data []byte, timeout 
 			return err
 		}
 
+		if len(msg.Data) == 0 && msg.Header.Get("Status") == "503" {
+			// the server reports that nothing is subscribed to the subject
+			return ErrNoResponders
+		}
+
 		var resp ServerAPIClaimUpdateResponse
 		err = json.Unmarshal(msg.Data, &resp)
 		if err != nil {
@@ -115,13 +129,24 @@ func (r *AccountServer) claimUpdateRequest(subject string, data []byte, timeout 
 			continue
 		}
 
+		if responses == 0 {
+			// the other servers in the cluster answer at about the same time
+			if settle := time.Now().Add(claimResponseSettle); settle.Before(deadline) {
+				deadline = settle
+			}
+		}
+		responses++
+
 		if resp.Error != nil {
 			r.logger.Warn("account server request error: response error", "subject", subject, "account", resp.Error.Account, "code", resp.Error.Code, "description", resp.Error.Description)
-			// todo this might be overly strict?
 			return resp.Error
 		} else if resp.Data != nil {
 			r.logger.Trace("account server request success:", "subject", subject, "account", resp.Data.Account, "code", resp.Data.Code, "message", resp.Data.Message)
 		}
+	}
+
+	if responses == 0 {
+		return ErrNoResponders
 	}
 
 	return nil

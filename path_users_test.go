@@ -75,6 +75,15 @@ func TestBackend_User_Config(t *testing.T) {
 			},
 		},
 		{
+			name: "allowed signing keys",
+			data: map[string]any{
+				"allowed_signing_keys": "sk2,sk3",
+			},
+			expected: map[string]any{
+				"allowed_signing_keys": []string{"sk2", "sk3"},
+			},
+		},
+		{
 			name: "set basic claims",
 			data: map[string]any{
 				"claims": map[string]any{},

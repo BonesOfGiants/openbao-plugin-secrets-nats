@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/openbao/openbao/sdk/v2/framework"
@@ -34,7 +35,7 @@ func pathUserCreds(b *backend) []*framework.Path {
 				"user":     userField,
 				"signing_key": {
 					Type:        framework.TypeString,
-					Description: "Specify the name of an account signing key to use when signing these credentials. If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key.",
+					Description: "Specify the name of an account signing key to use when signing these credentials. If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key. A different signing key must be listed in the user's `allowed_signing_keys`.",
 					Required:    false,
 				},
 				"ttl": {
@@ -136,20 +137,9 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 		tags = tagsRaw.([]string)
 	}
 
-	signingKeyName := d.Get("signing_key").(string)
-
-	if signingKeyName == "" {
-		signingKeyName = user.DefaultSigningKey
-	}
-
-	if signingKeyName == "" {
-		account, err := b.Account(ctx, req.Storage, id.accountId())
-		if err != nil {
-			return nil, err
-		}
-		if account != nil {
-			signingKeyName = account.DefaultSigningKey
-		}
+	signingKeyName, err := b.resolveSigningKeyName(ctx, req.Storage, id.accountId(), d.Get("signing_key").(string), user.DefaultSigningKey, user.AllowedSigningKeys)
+	if err != nil {
+		return logical.ErrorResponse("failed to generate user creds: %s", err.Error()), nil
 	}
 
 	nbf := int64(0)
@@ -257,6 +247,34 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 	resp.Secret.LeaseOptions.MaxTTL = resp.Secret.TTL
 
 	return resp, nil
+}
+
+// resolveSigningKeyName picks the name of the account signing key used to sign
+// generated creds: the user's default signing key, else the account's. A caller
+// may request a different key only if the user lists it in allowed_signing_keys;
+// otherwise anyone able to generate creds could pick a key whose scope or
+// claims grant broader permissions.
+func (b *backend) resolveSigningKeyName(ctx context.Context, s logical.Storage, accId accountId, requested, userDefault string, allowed []string) (string, error) {
+	defaultKey := userDefault
+	if defaultKey == "" {
+		account, err := b.Account(ctx, s, accId)
+		if err != nil {
+			return "", err
+		}
+		if account != nil {
+			defaultKey = account.DefaultSigningKey
+		}
+	}
+
+	if requested == "" || requested == defaultKey {
+		return defaultKey, nil
+	}
+
+	if slices.Contains(allowed, requested) {
+		return requested, nil
+	}
+
+	return "", fmt.Errorf("signing key %q is not allowed; add it to the user's allowed_signing_keys to permit it", requested)
 }
 
 // internalDataInt64 reads an integer stored in lease internal data, which is

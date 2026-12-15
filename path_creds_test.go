@@ -562,7 +562,8 @@ func TestBackend_Creds_SigningKeys(t *testing.T) {
 		RequireNoRespError(t, resp, err)
 
 		SetupTestUser(t, id, map[string]any{
-			"default_signing_key": "sk1",
+			"default_signing_key":  "sk1",
+			"allowed_signing_keys": []string{"sk2"},
 		})
 
 		resp, err = ReadCreds(t, id, map[string]any{
@@ -576,11 +577,39 @@ func TestBackend_Creds_SigningKeys(t *testing.T) {
 		accountKey := ReadPublicKey(t, id.accountId().signingKeyId("sk2"))
 		assert.Equal(t, accountKey, userClaims.Issuer)
 	})
+	t.Run("direct not in allowed signing keys fails", func(_t *testing.T) {
+		t := testBackend(_t)
+
+		id := UserId("op1", "acc1", "user1")
+		SetupTestAccount(t, id.accountId(), nil)
+		resp, err := WriteConfig(t, id.accountId().signingKeyId("sk1"), nil)
+		RequireNoRespError(t, resp, err)
+		resp, err = WriteConfig(t, id.accountId().signingKeyId("sk2"), nil)
+		RequireNoRespError(t, resp, err)
+
+		SetupTestUser(t, id, map[string]any{
+			"default_signing_key": "sk1",
+		})
+
+		resp, err = ReadCreds(t, id, map[string]any{
+			"signing_key": "sk2",
+		})
+		require.NoError(t, err)
+		assert.ErrorContains(t, resp.Error(), "signing key \"sk2\" is not allowed")
+
+		// requesting the default key explicitly is always allowed
+		resp, err = ReadCreds(t, id, map[string]any{
+			"signing_key": "sk1",
+		})
+		RequireNoRespError(t, resp, err)
+	})
 	t.Run("non-existent direct fails", func(_t *testing.T) {
 		t := testBackend(_t)
 
 		id := UserId("op1", "acc1", "user1")
-		SetupTestUser(t, id, nil)
+		SetupTestUser(t, id, map[string]any{
+			"allowed_signing_keys": []string{"sk1"},
+		})
 
 		resp, err := ReadCreds(t, id, map[string]any{
 			"signing_key": "sk1",

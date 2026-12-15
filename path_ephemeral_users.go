@@ -15,9 +15,10 @@ import (
 type ephemeralUserEntry struct {
 	ephemeralUserId
 
-	CredsDefaultTtl   time.Duration `json:"creds_default_ttl"`
-	CredsMaxTtl       time.Duration `json:"creds_max_ttl"`
-	DefaultSigningKey string        `json:"default_signing_key"`
+	CredsDefaultTtl    time.Duration `json:"creds_default_ttl"`
+	CredsMaxTtl        time.Duration `json:"creds_max_ttl"`
+	DefaultSigningKey  string        `json:"default_signing_key"`
+	AllowedSigningKeys []string      `json:"allowed_signing_keys,omitempty"`
 
 	RawClaims json.RawMessage `json:"claims,omitempty"`
 }
@@ -131,7 +132,12 @@ func pathConfigEphemeralUser(b *backend) []*framework.Path {
 				},
 				"default_signing_key": {
 					Type:        framework.TypeString,
-					Description: "Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. This may be overridden by the creds `signing_key` parameter. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.",
+					Description: "Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. The creds `signing_key` parameter may only select a different key if it is listed in `allowed_signing_keys`. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.",
+					Required:    false,
+				},
+				"allowed_signing_keys": {
+					Type:        framework.TypeCommaStringSlice,
+					Description: "Names of account signing keys that callers may select with the creds `signing_key` parameter, in addition to the default signing key. A requested signing key that is neither the default nor in this list is rejected.",
 					Required:    false,
 				},
 			},
@@ -167,6 +173,10 @@ func pathConfigEphemeralUser(b *backend) []*framework.Path {
 								"default_signing_key": {
 									Type:        framework.TypeString,
 									Description: "The name of the specified account signing key used by default when generating credentials.",
+								},
+								"allowed_signing_keys": {
+									Type:        framework.TypeStringSlice,
+									Description: "Names of account signing keys that callers may select when generating credentials, in addition to the default signing key.",
 								},
 							},
 						}},
@@ -227,6 +237,10 @@ func (b *backend) pathEphemeralUserCreateUpdate(ctx context.Context, req *logica
 		user.DefaultSigningKey = defaultSigningKey.(string)
 	}
 
+	if allowedSigningKeys, ok := d.GetOk("allowed_signing_keys"); ok {
+		user.AllowedSigningKeys = allowedSigningKeys.([]string)
+	}
+
 	if credsDefaultTtlRaw, ok := d.GetOk("creds_default_ttl"); ok {
 		user.CredsDefaultTtl = time.Duration(credsDefaultTtlRaw.(int)) * time.Second
 	}
@@ -285,6 +299,10 @@ func (b *backend) pathEphemeralUserRead(ctx context.Context, req *logical.Reques
 
 	if user.DefaultSigningKey != "" {
 		data["default_signing_key"] = user.DefaultSigningKey
+	}
+
+	if len(user.AllowedSigningKeys) > 0 {
+		data["allowed_signing_keys"] = user.AllowedSigningKeys
 	}
 
 	if user.RawClaims != nil {

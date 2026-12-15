@@ -33,7 +33,7 @@ func pathEphemeralUserCreds(b *backend) []*framework.Path {
 				},
 				"signing_key": {
 					Type:        framework.TypeString,
-					Description: "Specify the name of an account signing key to use when signing these credentials. If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key.",
+					Description: "Specify the name of an account signing key to use when signing these credentials. If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key. A different signing key must be listed in the user's `allowed_signing_keys`.",
 					Required:    false,
 				},
 				"ttl": {
@@ -134,20 +134,9 @@ func (b *backend) pathEphemeralUserCredsRead(ctx context.Context, req *logical.R
 		tags = tagsRaw.([]string)
 	}
 
-	signingKeyName := d.Get("signing_key").(string)
-
-	if signingKeyName == "" {
-		signingKeyName = user.DefaultSigningKey
-	}
-
-	if signingKeyName == "" {
-		account, err := b.Account(ctx, req.Storage, id.accountId())
-		if err != nil {
-			return nil, err
-		}
-		if account != nil {
-			signingKeyName = account.DefaultSigningKey
-		}
+	signingKeyName, err := b.resolveSigningKeyName(ctx, req.Storage, id.accountId(), d.Get("signing_key").(string), user.DefaultSigningKey, user.AllowedSigningKeys)
+	if err != nil {
+		return logical.ErrorResponse("failed to generate user creds: %s", err.Error()), nil
 	}
 
 	nbf := int64(0)

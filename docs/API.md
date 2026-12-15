@@ -1401,7 +1401,9 @@ This endpoint create a user configuration under the specified operator and accou
 - `operator` `(string: <required>)` - The name of the operator. Included in the path.
 - `account` `(string: <required>)` - The name of the account. Included in the path.
 - `user` `(string: <required>)` - The name of the user. Included in the path.
-- `default_signing_key` `(string: "")` - Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. This may be overridden by the creds `signing_key` parameter. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.
+- `default_signing_key` `(string: "")` - Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. The creds `signing_key` parameter may only select a different key if it is listed in `allowed_signing_keys`. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.
+- `allowed_signing_keys` `(array: [])` - Names of account signing keys that callers may select with the creds `signing_key` parameter, in addition to the default signing key.
+  A requested signing key that is neither the default nor in this list is rejected, so that callers who can generate credentials cannot pick a key with broader permissions.
 - `creds_max_ttl` `(string: "")` - The maximum TTL for generated credentials, specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If not set or 0, the [system default](https://openbao.org/docs/configuration/#max_lease_ttl) will be used.
 - `creds_default_ttl` `(string: "")` - The default TTL for generated credentials, specified in seconds or as a Go duration format string, e.g. `"1h"`.
@@ -1469,6 +1471,7 @@ $ curl \
 ### Response parameters
 
 - `default_signing_key` `(string: <optional>)` - The name of the specified account signing key used by default when generating credentials.
+- `allowed_signing_keys` `(array: <optional>)` - The names of account signing keys that callers may select when generating credentials.
 - `creds_max_ttl` `(int: <optional>)` - The maximum TTL for generated credentials in seconds.
 - `creds_default_ttl` `(int: <optional>)` - The default TTL for generated credentials in seconds.
 - `revoke_on_delete` `(bool: <optional>)` - Whether this user's identity key will be added to the account revocation list upon deletion.
@@ -1619,7 +1622,9 @@ by ensuring that user identity keys are never reused.
 - `operator` `(string: <required>)` - The name of the operator. Included in the path.
 - `account` `(string: <required>)` - The name of the account. Included in the path.
 - `user` `(string: <required>)` - The name of the ephemeral user. Included in the path.
-- `default_signing_key` `(string: "")` - Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. This may be overridden by the creds `signing_key` parameter. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.
+- `default_signing_key` `(string: "")` - Specify the name of an account signing key to use by default when generating credentials. If empty or not set, the user will be signed using the account's default signing key. The creds `signing_key` parameter may only select a different key if it is listed in `allowed_signing_keys`. The signing key need not exist when creating the user, but generating credentials will fail if the signing key doesn't exist.
+- `allowed_signing_keys` `(array: [])` - Names of account signing keys that callers may select with the creds `signing_key` parameter, in addition to the default signing key.
+  A requested signing key that is neither the default nor in this list is rejected, so that callers who can generate credentials cannot pick a key with broader permissions.
 - `creds_max_ttl` `(string: "")` - The maximum TTL for generated credentials, specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If not set or 0, the [system default](https://openbao.org/docs/configuration/#max_lease_ttl) will be used.
 - `creds_default_ttl` `(string: "")` - The default TTL for generated credentials, specified in seconds or as a Go duration format string, e.g. `"1h"`.
@@ -1683,6 +1688,7 @@ $ curl \
 ### Response parameters
 
 - `default_signing_key` `(string: <optional>)` - The name of the specified account signing key used by default when generating credentials.
+- `allowed_signing_keys` `(array: <optional>)` - The names of account signing keys that callers may select when generating credentials.
 - `creds_max_ttl` `(int: <optional>)` - The maximum TTL for generated credentials in seconds.
 - `creds_default_ttl` `(int: <optional>)` - The default TTL for generated credentials in seconds.
 - `claims` `(map: <optional>)` - Default claims used in the credentials issued for this ephemeral user.
@@ -1788,6 +1794,7 @@ This endpoint generates credentials for a user.
 - `signing_key` `(string: "")` - Specify the name of an account signing key to use when signing these credentials. 
   If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key.
   If the signing key does not exist, an error will be raised.
+  A signing key other than that default must be listed in the user's `allowed_signing_keys`, otherwise an error will be raised.
 - `ttl` `(string: "")` - Specify the TTL of the generated credentials,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If empty, not set, or not positive, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value, falling back to the system default lease TTL.
@@ -1858,6 +1865,7 @@ This endpoint generates credentials for an ephemeral user with the provided sess
 - `signing_key` `(string: "")` - Specify the name of an account signing key to use when signing these credentials.
   If empty or not set, the signing key will be the first non-empty value from the user's `default_signing_key`, account's `default_signing_key`, or the account identity key.
   If the signing key does not exist, an error will be raised.
+  A signing key other than that default must be listed in the user's `allowed_signing_keys`, otherwise an error will be raised.
 - `ttl` `(string: "")` - Specify the TTL of the generated credentials,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
   If empty, not set, or not positive, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value, falling back to the system default lease TTL.

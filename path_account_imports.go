@@ -256,7 +256,7 @@ func (b *backend) pathAccountImportCreateUpdate(ctx context.Context, req *logica
 
 				_, _, err := updateImportParams(importRaw, imp)
 				if err != nil {
-					return logical.ErrorResponse("import[%d]: %w", i, err), nil
+					return logical.ErrorResponse("import[%d]: %s", i, err), nil
 				}
 
 				var importDirty bool
@@ -283,7 +283,7 @@ func (b *backend) pathAccountImportCreateUpdate(ctx context.Context, req *logica
 
 		hasParams, importDirty, err := updateImportParams(d.Raw, imp)
 		if err != nil {
-			return logical.ErrorResponse("import[0]: %w", err), nil
+			return logical.ErrorResponse("import[0]: %s", err), nil
 		}
 
 		if hasParams {

@@ -507,3 +507,17 @@ func TestBackend_AccountImport_UpdateFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestBackend_AccountImport_InvalidParamMessage(_t *testing.T) {
+	t := testBackend(_t)
+
+	accId := AccountId("op1", "acc1")
+	SetupTestAccount(t, accId, nil)
+
+	resp, err := WriteConfig(t, accId.importId("imp1"), map[string]any{
+		"type": "bogus",
+	})
+	require.NoError(t, err)
+	require.True(t, resp.IsError())
+	assert.Equal(t, `import[0]: type must be either "stream" or "service", got "bogus"`, resp.Error().Error())
+}

@@ -620,6 +620,12 @@ func (b *backend) createAuthCallback(id accountServerId) (nats.Option, error) {
 									"_INBOX.*",
 								},
 							},
+							// lookup requests carry server reply subjects
+							// ($SYS._INBOX...), which the publish allow list doesn't
+							// cover; allow a single reply to each received request
+							Resp: &jwt.ResponsePermission{
+								MaxMsgs: 1,
+							},
 						},
 						Limits: jwt.Limits{
 							NatsLimits: jwt.NatsLimits{

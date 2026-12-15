@@ -289,7 +289,7 @@ func TestBackend_EphemeralCreds_Ttl(t *testing.T) {
 			claims, err := jwt.DecodeUserClaims(userJwt.(string))
 			require.NoError(t, err)
 
-			expectedExpiry := time.Now().Add(t.Backend.System().MaxLeaseTTL()).Unix()
+			expectedExpiry := time.Now().Add(t.Backend.System().DefaultLeaseTTL()).Unix()
 			assert.Equal(t, expectedExpiry, claims.Expires)
 			assert.Equal(t, expectedExpiry, expiresAt)
 		})
@@ -318,6 +318,54 @@ func TestBackend_EphemeralCreds_Ttl(t *testing.T) {
 			expectedExpiry := time.Now().Add(10 * time.Minute).Unix()
 			assert.Equal(t, expectedExpiry, claims.Expires)
 			assert.Equal(t, expectedExpiry, expiresAt)
+		})
+	})
+
+	t.Run("zero ttl parameter falls back to the default", func(t *testing.T) {
+		synctest.Test(t, func(_t *testing.T) {
+			t := testBackend(_t)
+
+			id := EphemeralUserId("op1", "acc1", "user1")
+			SetupTestUser(t, id, map[string]any{
+				"creds_default_ttl": "10m",
+			})
+
+			resp, err := ReadEphemeralCreds(t, id, "test", map[string]any{
+				"ttl": 0,
+			})
+			RequireNoRespError(t, resp, err)
+
+			claims, err := jwt.DecodeUserClaims(resp.Data["jwt"].(string))
+			require.NoError(t, err)
+
+			expectedExpiry := time.Now().Add(10 * time.Minute).Unix()
+			assert.Equal(t, expectedExpiry, claims.Expires)
+			assert.Equal(t, expectedExpiry, resp.Data["expires_at"])
+			assert.Equal(t, 10*time.Minute, resp.Secret.TTL)
+		})
+	})
+
+	t.Run("zero ttl parameter is capped by max ttl", func(t *testing.T) {
+		synctest.Test(t, func(_t *testing.T) {
+			t := testBackend(_t)
+
+			id := EphemeralUserId("op1", "acc1", "user1")
+			SetupTestUser(t, id, map[string]any{
+				"creds_max_ttl": "1m",
+			})
+
+			resp, err := ReadEphemeralCreds(t, id, "test", map[string]any{
+				"ttl": 0,
+			})
+			RequireNoRespError(t, resp, err)
+
+			claims, err := jwt.DecodeUserClaims(resp.Data["jwt"].(string))
+			require.NoError(t, err)
+
+			expectedExpiry := time.Now().Add(1 * time.Minute).Unix()
+			assert.Equal(t, expectedExpiry, claims.Expires)
+			assert.Equal(t, 1*time.Minute, resp.Secret.TTL)
+			assert.NotEmpty(t, resp.Warnings)
 		})
 	})
 }

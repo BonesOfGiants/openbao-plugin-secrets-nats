@@ -129,27 +129,7 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 		return nil, nil
 	}
 
-	ttl := time.Duration(0)
-	ttlRaw, ok := d.GetOk("ttl")
-	if ok {
-		ttl = time.Duration(ttlRaw.(int)) * time.Second
-	} else if user.CredsDefaultTtl > 0 {
-		ttl = user.CredsDefaultTtl
-	} else {
-		ttl = b.System().DefaultLeaseTTL()
-	}
-
-	var warnings []string
-	if user.CredsMaxTtl > 0 && ttl > user.CredsMaxTtl {
-		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than the user's creds_max_ttl of %s; capping accordingly", ttl.String(), user.CredsMaxTtl.String()))
-		ttl = user.CredsMaxTtl
-	}
-
-	maxTtl := b.System().MaxLeaseTTL()
-	if ttl > maxTtl {
-		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than OpenBao's max lease ttl %s; capping accordingly", ttl.String(), maxTtl.String()))
-		ttl = maxTtl
-	}
+	ttl, warnings := b.resolveCredsTtl(d, user.CredsDefaultTtl, user.CredsMaxTtl)
 
 	var tags []string = nil
 	if tagsRaw, ok := d.GetOk("tags"); ok {
@@ -269,6 +249,7 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 		resp.Data["signing_key"] = signingKeyName
 	}
 
+	resp.Warnings = append(resp.Warnings, warnings...)
 	resp.Warnings = append(resp.Warnings, enrichWarnings...)
 	resp.Warnings = append(resp.Warnings, result.warnings...)
 
@@ -276,6 +257,46 @@ func (b *backend) pathUserCredsRead(ctx context.Context, req *logical.Request, d
 	resp.Secret.LeaseOptions.MaxTTL = resp.Secret.TTL
 
 	return resp, nil
+}
+
+// resolveCredsTtl determines the ttl of generated creds. A requested ttl that is
+// unset or not positive falls back to the default ttl, then to the system
+// default. The result is clamped by maxTtl and the system max ttl, and is
+// always positive: a ttl of 0 would produce a JWT that never expires.
+func (b *backend) resolveCredsTtl(d *framework.FieldData, defaultTtl, maxTtl time.Duration) (time.Duration, []string) {
+	var warnings []string
+
+	ttl := time.Duration(0)
+	if ttlRaw, ok := d.GetOk("ttl"); ok {
+		ttl = time.Duration(ttlRaw.(int)) * time.Second
+	}
+	if ttl <= 0 {
+		ttl = defaultTtl
+	}
+	if ttl <= 0 {
+		ttl = b.System().DefaultLeaseTTL()
+	}
+
+	if maxTtl > 0 && ttl > maxTtl {
+		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than the user's creds_max_ttl of %s; capping accordingly", ttl.String(), maxTtl.String()))
+		ttl = maxTtl
+	}
+
+	systemMaxTtl := b.System().MaxLeaseTTL()
+	if systemMaxTtl > 0 && ttl > systemMaxTtl {
+		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than OpenBao's max lease ttl %s; capping accordingly", ttl.String(), systemMaxTtl.String()))
+		ttl = systemMaxTtl
+	}
+
+	if ttl <= 0 {
+		// no usable default was configured anywhere; fall back to the largest allowed ttl
+		ttl = maxTtl
+		if ttl <= 0 || (systemMaxTtl > 0 && ttl > systemMaxTtl) {
+			ttl = systemMaxTtl
+		}
+	}
+
+	return ttl, warnings
 }
 
 func (b *backend) pathUserCredsExistenceCheck(ctx context.Context, req *logical.Request, d *framework.FieldData) (bool, error) {

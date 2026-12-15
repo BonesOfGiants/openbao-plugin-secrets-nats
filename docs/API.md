@@ -1788,8 +1788,8 @@ This endpoint generates credentials for a user.
   If the signing key does not exist, an error will be raised.
 - `ttl` `(string: "")` - Specify the TTL of the generated credentials,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
-  If empty or not set, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value.
-  This value will be clamped by the `creds_max_ttl` or the system's max TTL.
+  If empty, not set, or not positive, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value, falling back to the system default lease TTL.
+  This value will be clamped by the `creds_max_ttl` or the system's max TTL. Credentials always expire.
 - `not_before` `(string|int: "")` - Specify a Unix timestamp or valid RFC3339 timestamp to use as the `nbf` time of the generated creds.
   The TTL of the creds is always calculated from the current time, not from the `not_before` time.
 - `tags` `(array: [])` - Additional tags to add to the user claims.
@@ -1858,8 +1858,8 @@ This endpoint generates credentials for an ephemeral user with the provided sess
   If the signing key does not exist, an error will be raised.
 - `ttl` `(string: "")` - Specify the TTL of the generated credentials,
   specified in seconds or as a Go duration format string, e.g. `"1h"`.
-  If empty or not set, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value.
-  This value will be clamped by the `creds_max_ttl` or the system's max TTL.
+  If empty, not set, or not positive, the ttl of the generated credentials will be based on the user's `creds_default_ttl` value, falling back to the system default lease TTL.
+  This value will be clamped by the `creds_max_ttl` or the system's max TTL. Credentials always expire.
 - `not_before` `(string|int: "")` - Specify a Unix timestamp or valid RFC3339 timestamp to use as the `nbf` time of the generated creds.
   The TTL of the creds is always calculated from the current time, not from the `not_before` time.
 - `tags` `(array: [])` - Additional tags to add to the user claims.

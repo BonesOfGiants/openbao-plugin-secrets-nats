@@ -127,31 +127,7 @@ func (b *backend) pathEphemeralUserCredsRead(ctx context.Context, req *logical.R
 
 	session := d.Get("session").(string)
 
-	ttl := time.Duration(0)
-	ttlRaw, ok := d.GetOk("ttl")
-	if ok {
-		ttl = time.Duration(ttlRaw.(int)) * time.Second
-	} else if user.CredsDefaultTtl > 0 {
-		ttl = user.CredsDefaultTtl
-	} else {
-		ttl = b.System().DefaultLeaseTTL()
-	}
-
-	var warnings []string
-	if user.CredsMaxTtl > 0 && ttl > user.CredsMaxTtl {
-		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than the user's creds_max_ttl of %s; capping accordingly", ttl.String(), user.CredsMaxTtl.String()))
-		ttl = user.CredsMaxTtl
-	}
-
-	maxTtl := b.System().MaxLeaseTTL()
-	if ttl > maxTtl {
-		warnings = append(warnings, fmt.Sprintf("ttl of %s is greater than OpenBao's max lease ttl %s; capping accordingly", ttl.String(), maxTtl.String()))
-		ttl = maxTtl
-	}
-
-	if ttl <= 0 {
-		ttl = maxTtl
-	}
+	ttl, warnings := b.resolveCredsTtl(d, user.CredsDefaultTtl, user.CredsMaxTtl)
 
 	var tags []string = nil
 	if tagsRaw, ok := d.GetOk("tags"); ok {
@@ -265,6 +241,7 @@ func (b *backend) pathEphemeralUserCredsRead(ctx context.Context, req *logical.R
 		resp.Data["signing_key"] = signingKeyName
 	}
 
+	resp.Warnings = append(resp.Warnings, warnings...)
 	resp.Warnings = append(resp.Warnings, enrichWarnings...)
 	resp.Warnings = append(resp.Warnings, result.warnings...)
 	resp.Secret.Renewable = false

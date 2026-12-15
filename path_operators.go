@@ -584,6 +584,19 @@ func (b *backend) pathOperatorDelete(ctx context.Context, req *logical.Request, 
 		return nil, err
 	}
 
+	// delete operator signing keys, otherwise an operator recreated with
+	// the same name would trust them again
+	for name, err := range listPaged(ctx, req.Storage, id.signingKeyPrefix(), DefaultPagingSize) {
+		if err != nil {
+			return nil, err
+		}
+
+		err = req.Storage.Delete(ctx, id.signingKeyId(name).nkeyPath())
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	// delete accounts
 	for acc, err := range listPaged(ctx, req.Storage, id.accountsConfigPrefix(), DefaultPagingSize) {
 		if err != nil {

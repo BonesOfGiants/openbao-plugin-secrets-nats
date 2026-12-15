@@ -719,7 +719,7 @@ func TestBackend_Operator_CascadingDelete(_t *testing.T) {
 	RequireNoRespError(t, resp, err)
 	assert.Nil(t, resp)
 	// operator signing key
-	AssertConfigDeleted(t, accId)
+	AssertConfigDeleted(t, opSkId)
 	// operator key
 	AssertNKeyDeleted(t, opId)
 	// operator jwt
@@ -744,4 +744,22 @@ func TestBackend_Operator_CascadingDelete(_t *testing.T) {
 	AssertNKeyDeleted(t, userId)
 	// ephemeral user
 	AssertConfigDeleted(t, ephUserId)
+}
+
+func TestBackend_Operator_RecreateDoesNotReuseSigningKeys(_t *testing.T) {
+	t := testBackend(_t)
+
+	opId := OperatorId("op1")
+	SetupTestOperator(t, opId, nil)
+
+	resp, err := WriteConfig(t, opId.signingKeyId("sk1"), nil)
+	RequireNoRespError(t, resp, err)
+	oldSigningKey := ReadPublicKey(t, opId.signingKeyId("sk1"))
+
+	resp, err = DeleteConfig(t, opId, nil)
+	RequireNoRespError(t, resp, err)
+
+	SetupTestOperator(t, opId, nil)
+
+	assert.NotContains(t, ReadOperatorJwt(t, opId).SigningKeys, oldSigningKey)
 }

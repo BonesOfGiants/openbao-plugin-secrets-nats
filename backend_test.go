@@ -11,6 +11,7 @@ import (
 	"github.com/nats-io/jwt/v2"
 	nats "github.com/nats-io/nats.go"
 	"github.com/openbao/openbao/sdk/v2/logical"
+	"github.com/openbao/openbao/sdk/v2/physical/inmem"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -77,9 +78,31 @@ func testBackend(tb testing.TB) testContext {
 func testBackendWithNats(tb testing.TB, n abstractnats.MockNatsConnection) testContext {
 	tb.Helper()
 
+	return testBackendWithStorage(tb, n, &logical.InmemStorage{})
+}
+
+// testBackendWithTxStorage creates a backend whose storage supports
+// transactions, like OpenBao's raft storage, so that writes made in a
+// transaction are only visible to other readers once committed.
+func testBackendWithTxStorage(tb testing.TB, n abstractnats.MockNatsConnection) testContext {
+	tb.Helper()
+
+	physicalStorage, err := inmem.NewInmem(nil, nil)
+	require.NoError(tb, err)
+
+	storage := logical.NewLogicalStorage(physicalStorage)
+	_, ok := storage.(logical.TransactionalStorage)
+	require.True(tb, ok, "storage should be transactional")
+
+	return testBackendWithStorage(tb, n, storage)
+}
+
+func testBackendWithStorage(tb testing.TB, n abstractnats.MockNatsConnection, storage logical.Storage) testContext {
+	tb.Helper()
+
 	config := logical.TestBackendConfig()
 	config.System = logical.TestSystemView()
-	config.StorageView = &logical.InmemStorage{}
+	config.StorageView = storage
 
 	b, err := testFactory(context.Background(), config, n)
 	if err != nil {
@@ -100,7 +123,8 @@ func testBackendWithNats(tb testing.TB, n abstractnats.MockNatsConnection) testC
 func TickPeriodic(t testContext) error {
 	_, err := t.HandleRequest(context.Background(), &logical.Request{
 		Operation: logical.RollbackOperation,
-		Storage:   t,
+		// pass the storage itself, so that a transactional storage is used as such
+		Storage: t.Storage,
 	})
 
 	return err

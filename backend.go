@@ -442,12 +442,14 @@ func listPaged(
 
 func (b *backend) periodicFunc(ctx context.Context, req *logical.Request) error {
 	b.Logger().Trace("periodic: start")
-	txRollback, err := logical.StartTxStorage(ctx, req)
+
+	dirty, err := b.periodicPruneRevocations(ctx, req)
 	if err != nil {
 		return err
 	}
-	defer txRollback()
 
+	// network operations happen after the transaction has been committed, so
+	// that they see its writes and don't hold it open
 	for op, err := range listPaged(ctx, req.Storage, operatorsPathPrefix, DefaultPagingSize) {
 		if err != nil {
 			return err
@@ -458,17 +460,58 @@ func (b *backend) periodicFunc(ctx context.Context, req *logical.Request) error 
 		if _, err := b.startAccountServer(ctx, id.accountServerId(), false); err != nil {
 			b.Logger().Warn("periodic: failed to ensure account server", "error", err)
 		}
+	}
 
-		if err = b.periodicRefreshAccounts(ctx, req.Storage, id); err != nil {
+	for _, accId := range dirty.reissued {
+		if err := b.syncAccountUpdate(ctx, accId); err != nil {
+			b.Logger().Warn("periodic: failed to sync account", "operator", accId.op, "account", accId.acc, "error", err)
+		}
+	}
+
+	for accId, issueErr := range dirty.failed {
+		if err := b.updateAccountSyncStatus(ctx, b.s, accId, issueErr); err != nil {
+			b.Logger().Warn("periodic: failed to update account sync status", "operator", accId.op, "account", accId.acc, "error", err)
+		}
+	}
+
+	return nil
+}
+
+type periodicDirtyAccounts struct {
+	// accounts whose jwt was reissued
+	reissued []accountId
+	// accounts whose jwt could not be reissued
+	failed map[accountId]error
+}
+
+// periodicPruneRevocations deletes expired revocations and reissues the jwts
+// of the affected accounts in a single transaction.
+func (b *backend) periodicPruneRevocations(ctx context.Context, req *logical.Request) (*periodicDirtyAccounts, error) {
+	txRollback, err := logical.StartTxStorage(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	defer txRollback()
+
+	dirty := &periodicDirtyAccounts{
+		failed: map[accountId]error{},
+	}
+
+	for op, err := range listPaged(ctx, req.Storage, operatorsPathPrefix, DefaultPagingSize) {
+		if err != nil {
+			return nil, err
+		}
+
+		if err = b.periodicRefreshAccounts(ctx, req.Storage, OperatorId(op), dirty); err != nil {
 			b.Logger().Warn("periodic: failed to refresh accounts", "error", err)
 		}
 	}
 
 	if err := logical.EndTxStorage(ctx, req); err != nil {
-		return err
+		return nil, err
 	}
 
-	return nil
+	return dirty, nil
 }
 
 func (b *backend) periodicPruneAccountRevocations(ctx context.Context, storage logical.Storage, id accountId) (bool, error) {
@@ -752,7 +795,7 @@ func (b *backend) suspendAccountServer(ctx context.Context, s logical.Storage, i
 	return nil
 }
 
-func (b *backend) periodicRefreshAccounts(ctx context.Context, s logical.Storage, opId operatorId) error {
+func (b *backend) periodicRefreshAccounts(ctx context.Context, s logical.Storage, opId operatorId, dirty *periodicDirtyAccounts) error {
 	for name, err := range listPaged(ctx, s, opId.accountsConfigPrefix(), DefaultPagingSize) {
 		if err != nil {
 			return err
@@ -771,17 +814,11 @@ func (b *backend) periodicRefreshAccounts(ctx context.Context, s logical.Storage
 			_, err := b.issueAndSaveAccountJWT(ctx, s, accId)
 			if err != nil {
 				b.Logger().Warn("failed to reissue account jwt", "operator", accId.op, "account", accId.acc, "error", err)
-				err = b.updateAccountSyncStatus(ctx, s, accId, err)
-				if err != nil {
-					return err
-				}
+				dirty.failed[accId] = err
 				continue
 			}
 
-			err = b.syncAccountUpdate(ctx, accId)
-			if err != nil {
-				return err
-			}
+			dirty.reissued = append(dirty.reissued, accId)
 		}
 	}
 	return nil

@@ -280,4 +280,48 @@ func TestBackend_Revocation_Sync(t *testing.T) {
 			assert.NotContains(t, claims.Revocations, sub)
 		})
 	})
+
+	t.Run("sync on revocation expire with transactional storage", func(t *testing.T) {
+		synctest.Test(t, func(_t *testing.T) {
+			nats := abstractnats.NewMock(_t)
+			defer nats.AssertNoLingering(_t)
+			t := testBackendWithTxStorage(_t, nats)
+
+			accId := AccountId("op1", "acc1")
+			SetupTestAccount(t, accId, nil)
+
+			resp, err := WriteConfig(t, accId.operatorId().accountServerId(), map[string]any{
+				"servers":         []string{"nats://localhost:4222"},
+				"suspend":         true,
+				"sync_now":        false,
+				"disable_lookups": true,
+			})
+			RequireNoRespError(t, resp, err)
+
+			sub := createUserSubject(t)
+			WriteConfig(t, accId.revocationId(sub), map[string]any{
+				"ttl": "10s",
+			})
+
+			resp, err = WriteConfig(t, accId.operatorId().accountServerId(), map[string]any{
+				"suspend":  false,
+				"sync_now": false,
+			})
+			RequireNoRespError(t, resp, err)
+
+			var receivedJwt string
+			ExpectUpdateSync(t, nats, &receivedJwt)
+
+			// let some time pass...
+			time.Sleep(minRollbackAge * 2)
+
+			TickPeriodic(t)
+
+			claims, err := jwt.DecodeAccountClaims(receivedJwt)
+			require.NoError(t, err)
+
+			// the update should not contain the user id
+			assert.NotContains(t, claims.Revocations, sub)
+		})
+	})
 }

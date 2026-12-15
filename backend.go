@@ -219,33 +219,25 @@ func (b *backend) writeAccountToCache(id accountId, key string) {
 	cache[key] = id.acc
 }
 
-func (b *backend) accountNameFromNkey(ctx context.Context, s logical.Storage, id operatorId, key string) (string, bool) {
+func (b *backend) cachedAccountName(id operatorId, key string) (string, bool) {
 	b.accCacheLock.RLock()
-	opCache, ok := b.accNkeyToNameCache[id.op]
-	if ok {
-		acc, ok := opCache[key]
-		if ok {
-			return acc, true
-		}
+	defer b.accCacheLock.RUnlock()
+
+	acc, ok := b.accNkeyToNameCache[id.op][key]
+	return acc, ok
+}
+
+func (b *backend) accountNameFromNkey(ctx context.Context, s logical.Storage, id operatorId, key string) (string, bool) {
+	if acc, ok := b.cachedAccountName(id, key); ok {
+		return acc, true
 	}
-	b.accCacheLock.RUnlock()
 
 	err := b.refreshNkeyCache(ctx, s, id)
 	if err != nil {
 		return "", false
 	}
 
-	b.accCacheLock.RLock()
-	opCache, ok = b.accNkeyToNameCache[id.op]
-	if ok {
-		acc, ok := opCache[key]
-		if ok {
-			return acc, true
-		}
-	}
-	b.accCacheLock.RUnlock()
-
-	return "", false
+	return b.cachedAccountName(id, key)
 }
 
 func (b *backend) refreshNkeyCache(ctx context.Context, s logical.Storage, id operatorId) error {

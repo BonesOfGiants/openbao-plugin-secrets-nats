@@ -769,6 +769,16 @@ func (b *backend) pathAccountSigningNkeyCreateUpdate(ctx context.Context, req *l
 
 	id := AccountSigningKeyIdField(d)
 
+	// a signing key stored ahead of its account would be trusted by any
+	// account later created with that name
+	accExists, err := b.accountExists(ctx, req.Storage, id.accountId())
+	if err != nil {
+		return nil, err
+	}
+	if !accExists {
+		return logical.ErrorResponse("account %q does not exist", id.acc), nil
+	}
+
 	jwtDirty := false
 	nkey, err := b.Nkey(ctx, req.Storage, id)
 	if err != nil {

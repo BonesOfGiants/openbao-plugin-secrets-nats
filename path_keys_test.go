@@ -359,3 +359,21 @@ func TestBackend_AccountSigningKey_Sync(t *testing.T) {
 		assert.NotContains(t, receivedClaims.SigningKeys, skPublicKey)
 	})
 }
+
+func TestBackend_AccountSigningKey_RequiresAccount(_t *testing.T) {
+	t := testBackend(_t)
+
+	id := AccountSigningKeyId("op1", "acc1", "sk1")
+	SetupTestOperator(t, id.operatorId(), nil)
+
+	resp, err := WriteConfig(t, id, nil)
+	require.NoError(t, err)
+	assert.ErrorContains(t, resp.Error(), "account \"acc1\" does not exist")
+
+	// the key must not be picked up by an account created later
+	SetupTestAccount(t, id.accountId(), nil)
+	resp, err = ReadConfig(t, id)
+	RequireNoRespError(t, resp, err)
+	assert.Nil(t, resp)
+	assert.Empty(t, ReadAccountJwt(t, id.accountId()).SigningKeys)
+}

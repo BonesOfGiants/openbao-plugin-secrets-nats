@@ -869,7 +869,7 @@ func (b *backend) pathAccountSigningNkeyRead(ctx context.Context, req *logical.R
 			resp.Data["permission_template"] = nkey.UserScope.Template
 		}
 		if nkey.UserScope.Description != "" {
-			resp.Data["description"] = nkey.UserScope.Template
+			resp.Data["description"] = nkey.UserScope.Description
 		}
 	}
 

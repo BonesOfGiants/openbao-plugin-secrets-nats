@@ -196,6 +196,15 @@ func TestBackend_AccountSigningKey_Config(t *testing.T) {
 				assert.Equal(t, id.name, userScope.Role)
 				assert.Equal(t, tc.description, userScope.Description)
 				assert.Equal(t, template, userScope.Template)
+
+				resp, err = ReadConfig(t, id)
+				RequireNoRespError(t, resp, err)
+				assert.Equal(t, true, resp.Data["scoped"])
+				if tc.description != "" {
+					assert.Equal(t, tc.description, resp.Data["description"])
+				} else {
+					assert.NotContains(t, resp.Data, "description")
+				}
 			} else {
 				assert.Nil(t, scope)
 			}

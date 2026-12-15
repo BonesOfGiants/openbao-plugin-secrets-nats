@@ -763,3 +763,27 @@ func TestBackend_Operator_RecreateDoesNotReuseSigningKeys(_t *testing.T) {
 
 	assert.NotContains(t, ReadOperatorJwt(t, opId).SigningKeys, oldSigningKey)
 }
+
+func TestBackend_Operator_ClaimSigningKeysKept(_t *testing.T) {
+	t := testBackend(_t)
+
+	opId := OperatorId("op1")
+
+	externalKp, err := nkeys.CreateOperator()
+	require.NoError(t, err)
+	externalKey, err := externalKp.PublicKey()
+	require.NoError(t, err)
+
+	SetupTestOperator(t, opId, map[string]any{
+		"claims": map[string]any{
+			"signing_keys": []string{externalKey},
+		},
+	})
+
+	resp, err := WriteConfig(t, opId.signingKeyId("sk1"), nil)
+	RequireNoRespError(t, resp, err)
+	managedKey := ReadPublicKey(t, opId.signingKeyId("sk1"))
+
+	signingKeys := ReadOperatorJwt(t, opId).SigningKeys
+	assert.ElementsMatch(t, []string{externalKey, managedKey}, signingKeys)
+}

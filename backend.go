@@ -6,6 +6,7 @@ import (
 	"iter"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/bonesofgiants/openbao-plugin-secrets-nats/pkg/abstractnats"
@@ -305,10 +306,22 @@ func (b *backend) accountJwtLookupFunc(id operatorId) accountserver.JwtLookupFun
 	}
 }
 
-func (b *backend) putAccountServer(name string, srv *accountserver.AccountServer) {
+// putAccountServer caches srv for the operator and returns the server it replaced, if any.
+func (b *backend) putAccountServer(name string, srv *accountserver.AccountServer) *accountserver.AccountServer {
 	b.accServerLock.Lock()
 	defer b.accServerLock.Unlock()
+	old := b.accServerCache[name]
 	b.accServerCache[name] = srv
+	return old
+}
+
+// evictAccountServer removes srv from the cache, unless it has already been replaced.
+func (b *backend) evictAccountServer(name string, srv *accountserver.AccountServer) {
+	b.accServerLock.Lock()
+	defer b.accServerLock.Unlock()
+	if srv != nil && b.accServerCache[name] == srv {
+		delete(b.accServerCache, name)
+	}
 }
 
 func (b *backend) popAccountServer(name string) *accountserver.AccountServer {
@@ -607,6 +620,9 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 	var syncErr error
 
 	if reconnect || srv == nil {
+		// set once the server exists, read by the closed handler
+		created := &atomic.Pointer[accountserver.AccountServer]{}
+
 		authCb, err := b.createAuthCallback(id)
 		if err != nil {
 			syncErr = fmt.Errorf("failed to create auth callback: %w", err)
@@ -620,20 +636,17 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 			nats.Timeout(accountServer.ConnectTimeout),
 			nats.ReconnectWait(accountServer.ReconnectWait),
 			nats.MaxReconnects(accountServer.MaxReconnects),
-			nats.DisconnectErrHandler(func(c *nats.Conn, err error) {
-				b.Logger().Trace("account server: disconnected from nats", "url", c.ConnectedUrl(), "error", err)
-				// invalidate cached conn
-
-				// todo maybe with a backoff if repeated disconnects in a short time?
-				b.startAccountServer(ctx, id, true)
+			nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+				// nats.go reconnects on its own, and the auth callback re-reads the config
+				b.Logger().Debug("account server: disconnected from nats", "operator", id.op, "error", err)
 			}),
 			nats.ReconnectHandler(func(c *nats.Conn) {
-				b.Logger().Trace("account server: reconnected to nats server", "url", c.ConnectedUrl())
+				b.Logger().Debug("account server: reconnected to nats", "operator", id.op, "url", c.ConnectedUrl())
 			}),
-			nats.ClosedHandler(func(c *nats.Conn) {
-				b.Logger().Trace("account server: connection to nats server closed", "url", c.ConnectedUrl())
-				// invalidate cached conn
-				b.startAccountServer(ctx, id, true)
+			nats.ClosedHandler(func(_ *nats.Conn) {
+				b.Logger().Debug("account server: connection to nats closed", "operator", id.op)
+				// forget the closed connection; the next sync or periodic run connects again
+				b.evictAccountServer(id.op, created.Load())
 			}),
 		)
 		if err != nil {
@@ -653,14 +666,14 @@ func (b *backend) startAccountServer(ctx context.Context, id accountServerId, re
 			nc,
 		)
 		if err != nil {
+			nc.Close()
 			syncErr = fmt.Errorf("failed to create account server: %w", err)
 			goto update_status
 		}
+		created.Store(newSrv)
 
-		b.putAccountServer(id.op, newSrv)
-
-		if srv != nil {
-			srv.CloseConnection()
+		if old := b.putAccountServer(id.op, newSrv); old != nil && old != newSrv {
+			old.CloseConnection()
 		}
 
 		srv = newSrv

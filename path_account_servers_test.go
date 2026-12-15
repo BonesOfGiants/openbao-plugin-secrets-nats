@@ -1,6 +1,7 @@
 package natsbackend
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -718,4 +719,50 @@ func TestBackend_Operator_AccountServer_Close(t *testing.T) {
 
 		assertClosed(t, n, id)
 	})
+}
+
+func TestBackend_Operator_AccountServer_ConnectionEvents(t *testing.T) {
+	n := abstractnats.NewMock(t)
+	tc := testBackendWithNats(t, n)
+	b := tc.Backend.(*backend)
+
+	connects := 0
+	var opts nats.Options
+	b.NatsConnectionFunc = func(servers []string, o ...nats.Option) (abstractnats.NatsConnection, error) {
+		connects++
+		opts = nats.GetDefaultOptions()
+		for _, opt := range o {
+			require.NoError(t, opt(&opts))
+		}
+		return n.ValidateConnection(servers, o...)
+	}
+
+	id := AccountServerId("op1")
+	SetupTestOperator(tc, id.operatorId(), nil)
+
+	resp, err := WriteConfig(tc, id, map[string]any{
+		"servers":         []string{"nats://localhost:4222"},
+		"sync_now":        false,
+		"disable_lookups": true,
+	})
+	RequireNoRespError(tc, resp, err)
+	require.Equal(t, 1, connects)
+	srv := b.accServerCache[id.op]
+	require.NotNil(t, srv)
+
+	// a disconnect is left to nats.go's own reconnect logic
+	opts.DisconnectedErrCB(nil, errors.New("connection reset"))
+	assert.Equal(t, 1, connects)
+	assert.Same(t, srv, b.accServerCache[id.op])
+
+	// a closed connection is forgotten without reconnecting from the handler
+	opts.ClosedCB(nil)
+	assert.Equal(t, 1, connects)
+	assert.Nil(t, b.accServerCache[id.op])
+
+	// the next use reconnects
+	_, err = b.startAccountServer(context.Background(), id, false)
+	require.NoError(t, err)
+	assert.Equal(t, 2, connects)
+	assert.NotNil(t, b.accServerCache[id.op])
 }

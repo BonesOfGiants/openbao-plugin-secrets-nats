@@ -343,3 +343,19 @@ func TestBackend_AccountJwt_Read(t *testing.T) {
 		assert.True(t, found, "item not found")
 	})
 }
+
+func TestBackend_Jwt_StoredIssuer(_t *testing.T) {
+	t := testBackend(_t)
+	b := t.Backend.(*backend)
+
+	accId := AccountId("op1", "acc1")
+	SetupTestAccount(t, accId, nil)
+
+	opJwt, err := b.Jwt(context.Background(), t, accId.operatorId())
+	require.NoError(t, err)
+	assert.Equal(t, ReadPublicKey(t, accId.operatorId()), opJwt.Issuer)
+
+	accJwt, err := b.Jwt(context.Background(), t, accId)
+	require.NoError(t, err)
+	assert.Equal(t, ReadPublicKey(t, accId.operatorId()), accJwt.Issuer)
+}

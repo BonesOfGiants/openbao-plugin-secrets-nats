@@ -366,6 +366,7 @@ func encodeOperatorJwt(signingKey nkeys.KeyPair, claims *jwt.OperatorClaims) *jw
 	}
 
 	res.jwt = jwt
+	res.issuer = claims.Issuer
 
 	return res
 }
@@ -706,6 +707,7 @@ func encodeAccountJwt(signingKey nkeys.KeyPair, claims *jwt.AccountClaims) *jwtR
 	}
 
 	res.jwt = jwt
+	res.issuer = claims.Issuer
 
 	return res
 }
